@@ -8,7 +8,7 @@
 //   0: 아무것도 안 함(새 주소 준비 전)
 //   1: 함께 쓰는 기간 — 옛 주소 위에 '새 주소로 옮겨 주세요' 띠
 //   2: 옮김 완료 — 옛 주소를 열면 정리(알림 구독 해제·이 기기 로그아웃·결과물 팀 표식) 후 새 주소로 보낸다
-export const MOVE_STAGE = 0;
+export const MOVE_STAGE = 2;
 export const NEW_ORIGIN = 'https://workroom.firstpip.co.kr';
 const OLD_HOST = 'firstpip.github.io';
 
