@@ -284,9 +284,86 @@
     }).join('');
   }
   var listState = { rvFilter: {}, introOpen: false };
+  // ── 헤더 메뉴별 목록 화면(여행지·여행 방식·특가·찜한 여행) ─────────────
+  // 헤더 메뉴 링크(region=all / style=small-group / deals=1 / saved=1)로 들어오면 같은 목록 구성 요소를 쓰되
+  // 제목·빵부스러기·대표 영역·결과 요약을 메뉴에 맞게 바꾼다. 다른 조건이 하나라도 붙으면 일반 검색 결과 화면.
+  function listMode(q) {
+    // 여행지 메뉴는 view=dest를 붙여 연다. region=all 단독은 원본(/en/taiwan)과 대조하는 대만 전체 목록으로 그대로 둔다.
+    var keys = Object.keys(q).filter(function (k) { return k !== 'focus' && k !== 'view' && q[k] !== '' && !(k === 'region' && q[k] === 'all'); });
+    if (!keys.length) return q.view === 'dest' ? 'dest' : null;
+    if (keys.length !== 1) return null;
+    if (keys[0] === 'style' && q.style === 'small-group') return 'style';
+    if (keys[0] === 'deals' && q.deals === '1') return 'deals';
+    if (keys[0] === 'saved' && q.saved === '1') return 'saved';
+    return null;
+  }
+  function dealPct(p) { return p.list > p.base ? Math.round((p.list - p.base) / p.list * 100) : 0; }
+  var REGION_CARDS = [['north', 'dest-taipei'], ['east', 'dest-hualien'], ['central', 'dest-sunmoonlake'], ['south', 'dest-kenting']];
+  function crumbHTML(items) {
+    return '<nav class="crumbs" aria-label="' + T('현재 위치', '目前位置', 'Breadcrumb', '現在地') + '"><a href="#/">' + T('홈', '首頁', 'Home', 'ホーム') + '</a>' +
+      items.map(function (it, i) {
+        var last = i === items.length - 1;
+        return '<span class="sep ic-angle-small-right" aria-hidden="true"></span>' + (last ? '<span class="cur" aria-current="page">' + esc(it[0]) + '</span>' : it[1] ? '<a href="' + it[1] + '">' + esc(it[0]) + '</a>' : '<span>' + esc(it[0]) + '</span>');
+      }).join('') + '</nav>';
+  }
+  function modeView(mode, res) {
+    var all = products();
+    if (mode === 'dest') {
+      return {
+        crumbs: crumbHTML([[T('여행지', '目的地', 'Destinations', '旅行先')]]),
+        h1: T('여행지별 대만 여행', '依目的地探索台灣', 'Taiwan by destination', 'エリアから探す台湾旅行'),
+        hero: '<p class="mode-lead">' + T('가고 싶은 지역을 고르면 그 지역 여행만 모아 보여 드립니다.', '選擇想去的地區，只顯示該地區的行程。', 'Pick a region to see only the trips that go there.', '行きたいエリアを選ぶと、そのエリアの旅行だけを表示します。') + '</p>' +
+          '<div class="list-hero mode-hero region-cards" data-testid="list-hero">' + REGION_CARDS.map(function (c) {
+            var n = all.filter(function (p) { return p.region === c[0]; }).length;
+            return '<a class="rcard" data-testid="region-card" href="#/search?region=' + c[0] + '">' + img(c[1], '') + '<span class="rc-txt"><b>' + esc(L(A.REGIONS[c[0]])) + '</b><span>' + fmt(T('여행 {n}개', '{n} 個行程', n === 1 ? '{n} trip' : '{n} trips', '旅行 {n}件'), { n: n }) + ' <span class="ic-arrow-right" aria-hidden="true"></span></span></span></a>';
+          }).join('') + '</div>',
+        head: fmt(T('대만 전체 여행 {n}개', '台灣全區行程 {n} 個', 'All Taiwan trips: {n}', '台湾全域の旅行 {n}件'), { n: res.length })
+      };
+    }
+    if (mode === 'style') {
+      return {
+        crumbs: crumbHTML([[T('여행 방식', '旅遊方式', 'Ways to travel', '旅のスタイル')], [T('소그룹 여행', '小團旅遊', 'Small group tours', '少人数ツアー')]]),
+        h1: T('소그룹 여행', '小團旅遊', 'Small group tours', '少人数ツアー'),
+        hero: '<div class="list-hero mode-hero photo-hero" data-testid="list-hero">' + img('hero-smallgroup', '') +
+          '<div class="ph-ov"><span class="kick">' + T('여행 방식', '旅遊方式', 'Ways to travel', '旅のスタイル') + '</span><h2>' + T('현지 가이드와 12명 이하 소그룹으로', '跟著在地導遊，12 人以下小團', 'Local guides, groups of 12 or fewer', '現地ガイドと12名以下の少人数で') + '</h2>' +
+          '<ul class="facts"><li><span class="ic-users" aria-hidden="true"></span>' + T('최대 12명, 평균 8명', '最多 12 人，平均 8 人', 'Max 12, average 8', '最大12名・平均8名') + '</li><li><span class="ic-badge-check" aria-hidden="true"></span>' + T('현지 가이드 전 일정 동행', '在地導遊全程陪同', 'Local guide all the way', '現地ガイドが全行程同行') + '</li><li><span class="ic-globe" aria-hidden="true"></span>' + T('4개 언어 예약·상담', '四種語言預訂與諮詢', 'Book and chat in 4 languages', '4言語で予約・相談') + '</li><li><span class="ics-star" aria-hidden="true"></span>' + T('후기 평점 높은 순', '依評分由高至低', 'Sorted by rating', '評価の高い順') + '</li></ul></div></div>',
+        head: fmt(T('소그룹 여행 {n}개', '小團行程 {n} 個', '{n} small group tours', '少人数ツアー {n}件'), { n: res.length })
+      };
+    }
+    if (mode === 'deals') {
+      var maxPct = res.reduce(function (m, p) { return Math.max(m, dealPct(p)); }, 0);
+      return {
+        crumbs: crumbHTML([[T('특가', '優惠', 'Deals', 'セール')]]),
+        h1: T('연말 특가 여행', '年末優惠行程', 'Year-end sale trips', '年末セールの旅行'),
+        hero: '<div class="list-hero mode-hero photo-hero" data-testid="list-hero">' + img('hero-yearend', '') +
+          '<div class="ph-ov"><span class="kick">' + T('연말 특가', '年末優惠', 'Year-end Sale', '年末セール') + '</span><h2>' + fmt(T('최대 {p}% 할인', '最高 {p}% 折扣', 'Up to {p}% off', '最大 {p}% オフ'), { p: maxPct }) + '</h2>' +
+          '<ul class="facts"><li><span class="ic-calendar" aria-hidden="true"></span>' + T('예약 마감 2026년 12월 31일', '訂購截止 2026 年 12 月 31 日', 'Book by 31 Dec 2026', '予約締切 2026年12月31日') + '</li><li><span class="ic-tags" aria-hidden="true"></span>' + T('할인율 높은 순으로 정렬', '依折扣由高至低排序', 'Sorted by biggest discount', '割引率の高い順') + '</li><li><span class="ic-credit-card" aria-hidden="true"></span>' + T('LINE Pay·해외 카드 모두 적용', 'LINE Pay、海外卡皆適用', 'Applies to LINE Pay and overseas cards', 'LINE Pay・海外カードどちらも対象') + '</li></ul></div></div>',
+        head: fmt(T('특가 여행 {n}개', '優惠行程 {n} 個', '{n} trips on sale', 'セール対象 {n}件'), { n: res.length })
+      };
+    }
+    // saved — 비었으면 대표 영역 자체가 빈 상태 안내가 되고, 아래에 추천 여행 카드를 바로 보여 준다.
+    var rec = all.slice().sort(function (a, b) { return a.base - b.base; }).slice(0, 4); // 부담 없는 가격순 추천
+    var cnt = fmt(T('찜한 여행 {n}개', '已收藏 {n} 個行程', '{n} saved trips', 'お気に入り {n}件'), { n: res.length });
+    return {
+      crumbs: crumbHTML([[T('찜한 여행', '收藏的行程', 'Saved trips', 'お気に入り')]]),
+      h1: T('찜한 여행', '收藏的行程', 'Saved trips', 'お気に入り'),
+      hero: res.length
+        ? '<div class="list-hero mode-hero saved-hero" data-testid="list-hero"><span class="ics-heart" aria-hidden="true"></span><div class="grow"><b data-testid="saved-count">' + cnt + '</b>' +
+          '<p>' + T('카드의 하트를 다시 누르면 목록에서 빠집니다. 찜 목록은 이 기기에 저장됩니다.', '再點一次卡片上的愛心即可移除。收藏清單儲存在此裝置。', 'Tap the heart again to remove a trip. Your list is kept on this device.', 'もう一度ハートを押すとリストから外れます。リストはこの端末に保存されます。') + '</p></div></div>'
+        : '<div class="list-hero mode-hero saved-hero is-empty" data-testid="list-hero"><span class="ic-heart" aria-hidden="true"></span><div class="grow" role="status" data-testid="saved-empty"><b>' + T('아직 찜한 여행이 없습니다', '還沒有收藏的行程', 'No saved trips yet', 'お気に入りはまだありません') + '</b>' +
+          '<p>' + T('마음에 드는 여행 카드의 하트를 누르면 여기에 담깁니다. 찜 목록은 이 기기에 저장됩니다.', '在喜歡的行程卡片上點愛心即可收藏到這裡。收藏清單儲存在此裝置。', 'Tap the heart on any trip card to keep it here. Your list is kept on this device.', '気になる旅行カードのハートを押すとここに追加されます。リストはこの端末に保存されます。') + '</p></div>' +
+          '<a class="btn btn-ink" href="#/search?region=all">' + T('여행 보러 가기', '去看看行程', 'Browse trips', '旅行を見に行く') + '</a></div>',
+      head: res.length ? cnt : T('이런 여행은 어떠세요', '你可能會喜歡', 'Trips you might like', 'おすすめの旅行'),
+      empty: '<div class="grid4">' + rec.map(listCard).join('') + '</div>'
+    };
+  }
   function list(r) {
     var q = r.q;
     var res = filterProducts(q);
+    var mode = listMode(q);
+    if (mode === 'deals') res = res.slice().sort(function (a, b) { return dealPct(b) - dealPct(a); });
+    if (mode === 'style') res = res.slice().sort(function (a, b) { return b.rating - a.rating; });
+    var M = mode ? modeView(mode, res) : null;
     var regionName = q.region && q.region !== 'all' ? L(A.REGIONS[q.region]) : '';
     var placeName = q.place ? L(A.PLACES[q.place]) : '';
     var h1 = placeName || regionName ? fmt(T('{r} 투어 & 여행 상품', '{r}旅遊行程', '{r} tours & holidays', '{r}のツアー・旅行'), { r: placeName || regionName }) : T('대만 투어 & 여행 상품', '台灣旅遊行程', 'Taiwan tours & holidays', '台湾のツアー・旅行');
@@ -301,27 +378,28 @@
     if (q.style === 'small-group') chips.push(['style', T('소그룹', '小團', 'Small group', '少人数')]);
     if (q.saved === '1') chips.push(['saved', T('찜한 여행', '收藏的行程', 'Saved trips', 'お気に入り')]);
     if (q.dur) chips.push(['dur', { short: T('1~3일', '1–3 天', '1–3 days', '1〜3日'), mid: T('4~7일', '4–7 天', '4–7 days', '4〜7日'), long: T('8일 이상', '8 天以上', '8+ days', '8日以上') }[q.dur]]);
-    var crumbs = '<nav class="crumbs" aria-label="' + T('현재 위치', '目前位置', 'Breadcrumb', '現在地') + '"><a href="#/">' + T('홈', '首頁', 'Home', 'ホーム') + '</a><span class="sep ic-angle-small-right" aria-hidden="true"></span><a href="#/search?region=all">' + T('여행지', '目的地', 'Destinations', '旅行先') + '</a><span class="sep ic-angle-small-right" aria-hidden="true"></span>' +
+    var crumbs = '<nav class="crumbs" aria-label="' + T('현재 위치', '目前位置', 'Breadcrumb', '現在地') + '"><a href="#/">' + T('홈', '首頁', 'Home', 'ホーム') + '</a><span class="sep ic-angle-small-right" aria-hidden="true"></span><a href="#/search?region=all&view=dest">' + T('여행지', '目的地', 'Destinations', '旅行先') + '</a><span class="sep ic-angle-small-right" aria-hidden="true"></span>' +
       (regionName ? '<a href="#/search?region=all">' + T('대만', '台灣', 'Taiwan', '台湾') + '</a><span class="sep ic-angle-small-right" aria-hidden="true"></span><span class="cur" aria-current="page">' + esc(regionName) + '</span>' : '<span class="cur" aria-current="page">' + T('대만', '台灣', 'Taiwan', '台湾') + '</span>') + '</nav>';
+    if (M) { h1 = M.h1; crumbs = M.crumbs; }
     var rvList = REVIEWS.filter(function (x) { var f = listState.rvFilter; var any = Object.keys(f).some(function (k) { return f[k]; }); return !any || f[x.r]; });
     var dist = { 5: 1012, 4: 221, 3: 34, 2: 10, 1: 7 };
     var html =
-      '<div class="list-top"><div class="wrap">' + crumbs + '<h1 class="h1-page">' + esc(h1) + '</h1>' +
-        '<div class="list-hero" data-testid="list-hero">' + img('list-hero-taiwan', '') + '</div>' +
+      '<div class="list-top' + (M ? ' mode-' + mode : '') + '"><div class="wrap">' + crumbs + '<h1 class="h1-page">' + esc(h1) + '</h1>' +
+        (M ? M.hero : '<div class="list-hero" data-testid="list-hero">' + img('list-hero-taiwan', '') + '</div>' +
         '<div class="intro"><div><p class="lead' + (listState.introOpen ? '' : ' clamp') + '" id="intro-t">' + T('초록 산과 바다, 골목마다 이어지는 미식. 대만은 동아시아에서 가장 걷기 좋은 여행지로 꼽힙니다. 타이베이의 야시장에서 타이루거 협곡, 일월담의 호숫가, 타이난의 옛 골목까지 현지 가이드와 소그룹으로 천천히 둘러보세요. 모든 상품은 4개 언어로 예약·상담할 수 있고 LINE Pay와 해외 발행 카드로 결제할 수 있습니다.', '青山綠海、巷弄美食，台灣是東亞最適合漫步的旅遊地。從台北夜市到太魯閣峽谷、日月潭湖畔、台南老巷，跟著在地導遊小團慢慢走。所有行程皆可用四種語言預訂與諮詢，並可使用 LINE Pay 與海外發行卡付款。', 'Green mountains, clear seas and food in every alley — Taiwan is one of East Asia\'s most walkable destinations. Take it slowly with a local guide and a small group, from Taipei\'s night markets to Taroko Gorge, the shores of Sun Moon Lake and the old lanes of Tainan. Every trip can be booked in four languages and paid with LINE Pay or an overseas card.', '緑の山と海、路地ごとのグルメ。台湾は東アジアで最も歩きやすい旅行先のひとつです。台北の夜市からタロコ峡谷、日月潭の湖畔、台南の古い路地まで、現地ガイドと少人数でゆっくり巡りましょう。すべての商品は4言語で予約・相談でき、LINE Pay と海外発行カードで決済できます。') + '</p>' +
           '<button type="button" class="lnk plain" data-intro aria-expanded="' + listState.introOpen + '" aria-controls="intro-t">' + (listState.introOpen ? T('접기', '收合', 'Read less', '閉じる') : T('더 보기', '閱讀更多', 'Read more', 'もっと見る')) + '</button></div>' +
-          '<div class="rate-box"><div class="big">4.8</div><div>' + stars(5) + '<button type="button" class="lnk plain rv" data-jump="sec-reviews">' + fmt(T('후기 {n}개', '{n} 則評價', '{n} reviews', 'レビュー {n}件'), { n: '1,284' }) + '</button></div><hr><div class="sum">' + T('여행자 평가 요약 – 매우 좋음', '旅客評價 – 非常好', 'What travellers say – Excellent', '旅行者の評価 – とても良い') + '</div></div></div>' +
+          '<div class="rate-box"><div class="big">4.8</div><div>' + stars(5) + '<button type="button" class="lnk plain rv" data-jump="sec-reviews">' + fmt(T('후기 {n}개', '{n} 則評價', '{n} reviews', 'レビュー {n}件'), { n: '1,284' }) + '</button></div><hr><div class="sum">' + T('여행자 평가 요약 – 매우 좋음', '旅客評價 – 非常好', 'What travellers say – Excellent', '旅行者の評価 – とても良い') + '</div></div></div>') +
         '<div class="anchors" role="navigation" aria-label="' + T('이 페이지 안 이동', '頁內導覽', 'On this page', 'ページ内移動') + '">' +
           [['sec-intro', T('개요', '概覽', 'Overview', '概要')], ['sec-trips', T('여행 상품', '行程', 'Our trips', '旅行商品')], ['sec-glance', T('한눈에 보기', '快速了解', 'At a glance', 'ひと目で')], ['sec-faq', T('자주 묻는 질문', '常見問題', 'FAQs', 'よくある質問')], ['sec-reviews', T('후기', '評價', 'Trip reviews', 'レビュー')]].map(function (a) { return '<button type="button" data-jump="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
         '</div></div></div>' +
       '<div class="wrap">' +
-        '<section class="sec" id="sec-trips" aria-labelledby="trips-h"><div class="trips-head"><h2 class="h2" id="trips-h" data-testid="section-title-lg" aria-live="polite">' + fmt(T('검색 결과 {n}개', '搜尋結果 {n} 個', '{n} trips found', '検索結果 {n}件'), { n: res.length }) + '</h2>' +
-          '<button type="button" class="btn btn-ink" data-testid="refine-search" data-refine>' + T('검색 조건 변경', '變更搜尋條件', 'Refine search', '条件を変更') + '<span class="ic-arrow-right" aria-hidden="true"></span></button></div>' +
-          (chips.length ? '<div class="applied" aria-label="' + T('적용된 조건', '已套用條件', 'Applied filters', '適用中の条件') + '">' + chips.map(function (c) { return '<button type="button" class="chip" data-unset="' + c[0] + '" aria-label="' + esc(c[1]) + ' ' + T('조건 해제', '移除條件', 'remove filter', '条件を解除') + '"><span>' + esc(c[1]) + '<span class="ic-cross-small" aria-hidden="true"></span></span></button>'; }).join('') + '</div>' : '') +
+        '<section class="sec' + (M ? ' sec-mode' : '') + '" id="sec-trips" aria-labelledby="trips-h"><div class="trips-head"><h2 class="h2" id="trips-h" data-testid="section-title-lg" aria-live="polite">' + (M ? esc(M.head) : fmt(T('검색 결과 {n}개', '搜尋結果 {n} 個', '{n} trips found', '検索結果 {n}件'), { n: res.length })) + '</h2>' +
+          (mode === 'saved' ? '' : '<button type="button" class="btn btn-ink" data-testid="refine-search" data-refine>' + T('검색 조건 변경', '變更搜尋條件', 'Refine search', '条件を変更') + '<span class="ic-arrow-right" aria-hidden="true"></span></button>') + '</div>' +
+          (chips.length && mode !== 'saved' ? '<div class="applied" aria-label="' + T('적용된 조건', '已套用條件', 'Applied filters', '適用中の条件') + '">' + chips.map(function (c) { return '<button type="button" class="chip" data-unset="' + c[0] + '" aria-label="' + esc(c[1]) + ' ' + T('조건 해제', '移除條件', 'remove filter', '条件を解除') + '"><span>' + esc(c[1]) + '<span class="ic-cross-small" aria-hidden="true"></span></span></button>'; }).join('') + '</div>' : '') +
           (res.length ? '<div class="grid4">' + res.map(listCard).join('') +
             '<article class="lcard custom"><div class="card-img">' + img('why-local-expert', '') + '</div><div class="pc-body"><h3 class="h5" style="line-height:25px">' + T('단체·맞춤 여행 문의', '團體·客製旅遊諮詢', 'Group & tailor-made trips', '団体・オーダーメイド旅行') + '</h3><p>' + T('회사 워크숍, 가족 여행처럼 날짜와 일정을 직접 정하고 싶다면 상담으로 알려 주세요.', '公司旅遊、家族旅行等想自訂日期與行程，歡迎線上諮詢。', 'Planning a company trip or a family holiday on your own dates? Tell us in chat.', '社員旅行や家族旅行など、日程を自由に決めたい方はチャットでご相談ください。') + '</p>' +
               '<div class="pc-foot"><button type="button" class="btn-sm ink block" data-act="chat-open"><span class="v">' + T('상담으로 문의하기', '線上諮詢', 'Ask in chat', 'チャットで相談') + '</span></button></div></div></article></div>'
-          : '<div class="empty" role="status"><h3>' + T('조건에 맞는 여행이 없습니다', '沒有符合條件的行程', 'No trips match your search', '条件に合う旅行がありません') + '</h3><p>' + T('날짜나 지역을 바꾸거나 조건을 초기화해 보세요. 상담으로 맞춤 일정을 문의할 수도 있습니다.', '請調整日期或地區，或重設條件。也可以線上諮詢客製行程。', 'Try other dates or regions, or reset your filters. You can also ask us for a custom trip.', '日付やエリアを変えるか、条件をリセットしてください。チャットで相談もできます。') + '</p>' +
+          : M && M.empty ? M.empty : '<div class="empty" role="status"><h3>' + T('조건에 맞는 여행이 없습니다', '沒有符合條件的行程', 'No trips match your search', '条件に合う旅行がありません') + '</h3><p>' + T('날짜나 지역을 바꾸거나 조건을 초기화해 보세요. 상담으로 맞춤 일정을 문의할 수도 있습니다.', '請調整日期或地區，或重設條件。也可以線上諮詢客製行程。', 'Try other dates or regions, or reset your filters. You can also ask us for a custom trip.', '日付やエリアを変えるか、条件をリセットしてください。チャットで相談もできます。') + '</p>' +
               '<div class="acts"><a class="btn btn-outline" href="#/search?region=all">' + T('조건 초기화', '重設條件', 'Reset filters', '条件をリセット') + '</a><button type="button" class="btn btn-ink" data-act="chat-open">' + T('상담으로 문의하기', '線上諮詢', 'Ask in chat', 'チャットで相談') + '</button></div></div>') +
           '<p class="price-note">**' + T('가격은 1인 기준 TWD이며 출발일마다 다를 수 있습니다. 표시 통화를 바꾸면 샘플 환율(1 TWD = 45 KRW · 0.031 USD · 4.8 JPY)로 환산해 보여 드리며, 실제 결제 금액은 결제 단계에서 확정됩니다.', '價格為每人 TWD，依出發日而異。切換顯示幣別時以範例匯率（1 TWD = 45 KRW · 0.031 USD · 4.8 JPY）換算，實際金額於付款步驟確定。', 'Prices are per person in TWD and vary by departure. Other display currencies use sample rates (1 TWD = 45 KRW · 0.031 USD · 4.8 JPY); the final amount is set at checkout.', '価格は1名あたりの TWD で、出発日により異なります。表示通貨はサンプルレート（1 TWD = 45 KRW · 0.031 USD · 4.8 JPY）で換算し、実際の金額は決済時に確定します。') + '</p></section>' +
         '<div id="coupon">' + couponBand() + '</div>' +
@@ -345,6 +423,9 @@
     return {
       title: h1, html: html,
       mount: function (el) {
+        // 찜한 여행 화면: 하트를 눌러 빼거나 담으면 목록·개수·빈 상태를 바로 다시 그린다.
+        // (commonMount의 찜 처리보다 먼저 등록해야 버튼 내용이 바뀌기 전에 눌린 대상을 알 수 있다)
+        if (mode === 'saved') el.addEventListener('click', function (e) { if (e.target.closest('[data-save]')) setTimeout(function () { A.render({ keepScroll: true }); var m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); }, 0); });
         commonMount(el);
         el.addEventListener('click', function (e) {
           var j = e.target.closest('[data-jump]'); if (j) { var t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }

@@ -84,7 +84,7 @@
     return '<div class="bar">' +
       '<a class="logo" href="#/" aria-label="Tidewind Travel ' + T('홈', '首頁', 'home', 'ホーム') + '">' + UI.LOGO + '<span>Tidewind</span></a>' +
       '<nav class="nav" aria-label="' + T('주 메뉴', '主選單', 'Main menu', 'メインメニュー') + '">' +
-        '<a href="#/search?region=all">' + T('여행지', '目的地', 'Destinations', '旅行先') + '</a>' +
+        '<a href="#/search?region=all&view=dest">' + T('여행지', '目的地', 'Destinations', '旅行先') + '</a>' +
         '<a href="#/search?style=small-group">' + T('여행 방식', '旅遊方式', 'Ways to travel', '旅のスタイル') + '</a>' +
         '<a href="#/search?deals=1">' + T('특가', '優惠', 'Deals', 'セール') + '</a>' +
         '<a href="#/about">' + T('회사 소개', '關於我們', 'About', '会社案内') + '</a>' +
@@ -112,7 +112,7 @@
   function mnavHTML() {
     return '<div class="mnav" id="mnav">' +
       '<form role="search" data-act="hdr-search" class="field" style="margin-top:12px"><label for="m-q">' + T('여행 검색', '搜尋行程', 'Search trips', '旅行を検索') + '</label><div style="display:flex;gap:8px"><input class="inp" id="m-q" name="q" type="search" placeholder="' + T('어디로 떠나세요?', '想去哪裡？', 'Where to?', 'どこへ行きますか？') + '"><button class="btn btn-primary" type="submit">' + T('검색', '搜尋', 'Search', '検索') + '</button></div></form>' +
-      '<a href="#/search?region=all">' + T('여행지', '目的地', 'Destinations', '旅行先') + '<span class="ic-angle-small-right" aria-hidden="true"></span></a>' +
+      '<a href="#/search?region=all&view=dest">' + T('여행지', '目的地', 'Destinations', '旅行先') + '<span class="ic-angle-small-right" aria-hidden="true"></span></a>' +
       '<a href="#/search?style=small-group">' + T('여행 방식', '旅遊方式', 'Ways to travel', '旅のスタイル') + '<span class="ic-angle-small-right" aria-hidden="true"></span></a>' +
       '<a href="#/search?deals=1">' + T('특가', '優惠', 'Deals', 'セール') + '<span class="ic-angle-small-right" aria-hidden="true"></span></a>' +
       '<a href="#/about">' + T('회사 소개', '關於我們', 'About', '会社案内') + '<span class="ic-angle-small-right" aria-hidden="true"></span></a>' +
