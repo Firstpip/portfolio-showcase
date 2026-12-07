@@ -11,7 +11,20 @@
     var s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; }
     if (!s || s.version !== 1 || !s.products) { s = SEED.build(); save(s); }
+    else if (migrate(s)) save(s);
     return s;
+  }
+  // 이전 회차에 저장된 상태에 권한·백업·여권(샘플 전체 번호) 필드를 채운다. 기존 값은 건드리지 않는다.
+  function migrate(s) {
+    var ch = false, a = SEED.adminSeed();
+    if (!s.staff) { s.staff = a.staff; ch = true; }
+    if (!s.backup) { s.backup = a.backup; ch = true; }
+    s.seq = s.seq || {};
+    if (!s.seq.staff) { s.seq.staff = s.staff.length + 1; ch = true; }
+    if (!s.seq.backup) { s.seq.backup = s.backup.history.length + 1; ch = true; }
+    var need = (s.bookings || []).filter(function (b) { return b.lead && !b.lead.passportFull; });
+    if (need.length) { var full = {}; SEED.build().bookings.forEach(function (b) { full[b.ref] = b.lead.passportFull; }); need.forEach(function (b) { if (full[b.ref]) { b.lead.passportFull = full[b.ref]; ch = true; } }); }
+    return ch;
   }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* 저장 공간 부족 등 */ } }
 
@@ -52,7 +65,7 @@
     var per = depPrice(p, d), amount = per * o.pax + (o.room === 'single' ? p.single * o.pax : 0);
     var b = {
       ref: nextRef(), productId: p.id, depId: d.id, pax: o.pax, room: o.room,
-      lead: { name: o.lead.name, email: o.lead.email, phone: o.lead.phone, nationality: o.lead.nationality, passport: SEED.maskPassport(String(o.lead.passport).toUpperCase()), expiry: o.lead.expiry || '' },
+      lead: { name: o.lead.name, email: o.lead.email, phone: o.lead.phone, nationality: o.lead.nationality, passport: SEED.maskPassport(String(o.lead.passport).toUpperCase()), passportFull: String(o.lead.passport).toUpperCase(), expiry: o.lead.expiry || '' },
       amount: amount, method: o.method, currency: o.currency, paid: conv(amount, o.currency),
       status: 'paid', refunds: [], createdAt: nowIso(), mine: true, sample: false, lang: o.lang
     };
@@ -188,6 +201,14 @@
     commit();
     return c;
   }
+  // 관리자 답장: 같은 chats 데이터에 상담원 메시지를 더한다(사용자 채팅 창에도 보임).
+  function replyChat(id, text) {
+    var c = (S.chats || []).filter(function (x) { return x.id === id; })[0]; if (!c) return null;
+    c.messages.push({ from: 'staff', text: text, at: nowIso() });
+    c.status = 'answered';
+    commit();
+    return c;
+  }
   function liveChat() { return (S.chats || []).filter(function (x) { return x.live; })[0] || null; }
 
   root.Store = {
@@ -197,7 +218,7 @@
     booking: booking, refunded: refunded, refundable: refundable, conv: conv, toTWD: toTWD,
     createBooking: createBooking, refund: refund, runReconcile: runReconcile, manualLink: manualLink, summary: summary,
     months: months, monthOf: monthOf, latestMonth: latestMonth, settle: settle, setCost: setCost, confirmSettlement: confirmSettlement, costOf: costOf,
-    addChat: addChat, liveChat: liveChat, nowIso: nowIso, toLocal: toLocal, maskPassport: SEED.maskPassport, addDays: SEED.addDays
+    addChat: addChat, replyChat: replyChat, liveChat: liveChat, PERMS: SEED.PERMS, adminSeed: SEED.adminSeed, nowIso: nowIso, toLocal: toLocal, maskPassport: SEED.maskPassport, addDays: SEED.addDays
   };
 
   // 다른 탭(사용자 ↔ 관리자)에서 바뀌면 다시 읽는다.

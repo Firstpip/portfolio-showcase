@@ -162,6 +162,28 @@
   var RATES = { TWD: 1, KRW: 45, USD: 0.031, JPY: 4.8 };
   function conv(twd, cur) { var v = twd * RATES[cur]; return cur === 'USD' ? Math.round(v * 100) / 100 : Math.round(v); }
 
+  function fullPass(i) { return 'X' + (10000000 + i * 1234567).toString().slice(0, 8); }
+  // 관리자 권한 설정·데이터 백업 샘플(가상 직원 · example.com)
+  var PERMS = [['products', '상품 편집'], ['bookings', '예약·환불 관리'], ['passport', '여권 전체 보기'], ['settle', '정산 확정']];
+  function adminSeed() {
+    return {
+      staff: [
+        { id: 'S01', name: '운영 담당자(샘플)', email: 'ops@example.com', role: 'owner', me: true, perms: { products: true, bookings: true, passport: true, settle: true }, sample: true },
+        { id: 'S02', name: '김서연(샘플)', email: 'seoyeon.kim@example.com', role: 'booking', perms: { products: false, bookings: true, passport: true, settle: false }, sample: true },
+        { id: 'S03', name: 'Chen Yi-Ting(샘플)', email: 'yiting.chen@example.com', role: 'finance', perms: { products: false, bookings: false, passport: false, settle: true }, sample: true },
+        { id: 'S04', name: '佐藤 健(샘플)', email: 'ken.sato@example.com', role: 'support', perms: { products: false, bookings: false, passport: false, settle: false }, sample: true }
+      ],
+      backup: {
+        freq: 'daily', time: '03:00', keep: 30,
+        history: [
+          { id: 'B-0003', at: '2026-12-05T03:00:00+08:00', kind: 'auto', size: 21800, status: 'ok', name: 'tidewind-20261205-0300.json' },
+          { id: 'B-0002', at: '2026-12-04T03:00:00+08:00', kind: 'auto', size: 21500, status: 'ok', name: 'tidewind-20261204-0300.json' },
+          { id: 'B-0001', at: '2026-12-03T15:20:00+08:00', kind: 'manual', size: 21300, status: 'ok', name: 'tidewind-20261203-1520.json' }
+        ]
+      }
+    };
+  }
+
   function build() {
     var products = PRODUCTS.map(function (p) {
       var o = JSON.parse(JSON.stringify(p));
@@ -179,7 +201,7 @@
       var per = p.base + dep.delta, amount = per * b[5] + (b[6] === 'single' ? p.single * b[5] : 0);
       var bk = {
         ref: b[0], productId: p.id, depId: dep.id, pax: b[5], room: b[6],
-        lead: { name: b[3], email: b[3].toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com', phone: '+000 0000 0000', nationality: b[4], passport: maskPassport('X' + (10000000 + bookings.length * 1234567).toString().slice(0, 8)) },
+        lead: { name: b[3], email: b[3].toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com', phone: '+000 0000 0000', nationality: b[4], passport: maskPassport(fullPass(bookings.length)), passportFull: fullPass(bookings.length) },
         amount: amount, method: b[7], currency: b[8], paid: conv(amount, b[8]),
         status: b[9], refunds: [], createdAt: b[11], mine: b[12], sample: true
       };
@@ -215,11 +237,12 @@
       products: products, bookings: bookings, payments: payments, chats: chats,
       settlement: { '2026-11': { confirmed: false, costs: {} }, '2026-12': { confirmed: false, costs: {} } },
       reconcile: { lastRun: null },
-      seq: { booking: 11, pg: pg, chat: 2 }
+      staff: adminSeed().staff, backup: adminSeed().backup,
+      seq: { booking: 11, pg: pg, chat: 2, staff: 5, backup: 4 }
     };
   }
 
   function maskPassport(p) { return p.length < 5 ? '****' : p.slice(0, 2) + '****' + p.slice(-3); }
 
-  root.W_SEED = { build: build, RATES: RATES, conv: conv, maskPassport: maskPassport, addDays: addDays };
+  root.W_SEED = { build: build, adminSeed: adminSeed, PERMS: PERMS, RATES: RATES, conv: conv, maskPassport: maskPassport, addDays: addDays };
 })(window);

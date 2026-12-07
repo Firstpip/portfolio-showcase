@@ -189,6 +189,7 @@
         '<div class="msg bot" data-testid="chat-msg-bot">' + esc(botReply('greet')) + '</div>' +
         msgs.map(function (m) {
           if (m.from === 'sys') return '<div class="msg sys">' + esc(m.text) + '</div>';
+          if (m.from === 'staff') return '<div class="msg bot staff" data-testid="chat-msg-staff"><b class="who">' + T('상담원', '客服人員', 'Agent', 'オペレーター') + '</b>' + esc(m.text) + '</div>';
           return '<div class="msg ' + (m.from === 'user' ? 'user' : 'bot') + '"' + (m.from === 'bot' ? ' data-testid="chat-msg-bot"' : '') + '>' + esc(m.text) + '</div>';
         }).join('') +
         (typing ? '<div class="typing" aria-label="' + T('입력 중', '輸入中', 'Typing', '入力中') + '"><i></i><i></i><i></i></div>' : '') +

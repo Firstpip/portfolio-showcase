@@ -1,4 +1,4 @@
-/* 관리자 화면(한국어): 대시보드 · 상품 · 예약·환불 · 결제 대사 · 매출·정산 · 상담 내역 · 권한/백업(협의 후 구현)
+/* 관리자 화면(한국어): 대시보드 · 상품 · 예약·환불 · 결제 대사 · 매출·정산 · 상담 내역(답장) · 권한 설정 · 데이터 백업
  * 사용자 화면과 같은 Store(localStorage 'w159982.v1')를 읽고 쓴다. */
 (function (root) {
   'use strict';
@@ -42,7 +42,7 @@
       '<a class="btn-sm" href="index.html#/" data-testid="admin-view-site"><span class="v"><span class="ic-arrow-up-right-from-square" aria-hidden="true"></span>사이트 보기</span></a></header>' +
       '<div class="a-shell"><aside class="a-side"><nav class="a-nav" data-testid="admin-nav" aria-label="관리자 메뉴"><div class="grp">운영</div>' +
       NAV.map(function (n, i) {
-        var extra = n[0] === 'reconcile' && um ? '<span class="cnt" aria-label="미매칭 ' + um + '건">' + um + '</span>' : (n[0] === 'roles' || n[0] === 'backup') ? '<span class="tag">협의 후 구현</span>' : '';
+        var extra = n[0] === 'reconcile' && um ? '<span class="cnt" aria-label="미매칭 ' + um + '건">' + um + '</span>' : '';
         return (i === 6 ? '<div class="grp">설정</div>' : '') + '<a href="#/' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : '') + '><span class="' + n[1] + '" aria-hidden="true"></span>' + n[2] + extra + '</a>';
       }).join('') +
       '<div class="grp">바로가기</div><a href="index.html#/"><span class="ic-home" aria-hidden="true"></span>사이트 보기</a></nav></aside>' +
@@ -263,7 +263,7 @@
       '<div style="margin-bottom:16px">' + stChip(b) + '</div><dl class="dl">' +
       '<dt>상품</dt><dd>' + esc(p ? L(p.name) : '') + '</dd><dt>출발·도착</dt><dd>' + (x ? fd(x.d.start) + ' – ' + fd(x.d.end) : '') + '</dd><dt>인원·객실</dt><dd>' + b.pax + '명 · ' + (b.room === 'single' ? '싱글' : '트윈') + '</dd><dt>예약 일시</dt><dd>' + Store.toLocal(b.createdAt) + ' (GMT+8)</dd></dl>' +
       '<h3>대표 여행자</h3><dl class="dl"><dt>이름</dt><dd>' + esc(b.lead.name) + '</dd><dt>국적</dt><dd>' + (NAT[b.lead.nationality] || '') + '</dd><dt>이메일</dt><dd>' + esc(b.lead.email) + '</dd><dt>휴대폰</dt><dd>' + esc(b.lead.phone) + '</dd>' +
-      '<dt>여권번호</dt><dd>' + esc(b.lead.passport) + '<span class="lock"><span class="ic-lock" aria-hidden="true"></span>전체 보기 권한 필요</span><div style="margin-top:6px"><button type="button" class="btn-sm" disabled aria-describedby="perm-n"><span class="v">전체 보기</span></button> <span class="muted" id="perm-n" style="font-size:12px">권한 설정에서 허용된 직원만(협의 후 구현)</span></div></dd></dl>' +
+      '<dt>여권번호</dt><dd>' + passportCell(b) + '</dd></dl>' +
       '<h3>결제</h3><dl class="dl"><dt>결제 수단</dt><dd>' + METHOD[b.method] + '</dd><dt>결제 금액</dt><dd>' + UI.money(b.paid, b.currency) + (b.currency !== 'TWD' ? ' (= ' + twd(b.amount) + ')' : '') + '</dd><dt>환불 가능</dt><dd>' + twd(Store.refundable(b)) + '</dd></dl>' +
       (b.refunds.length ? '<h3>환불 내역</h3><ul class="list-a">' + b.refunds.map(function (r) { return '<li><span>' + Store.toLocal(r.at) + '</span><span class="neg" style="color:var(--c-err)">' + (r.full ? '전액 취소 ' : '부분 환불 ') + '−' + twd(r.amount) + '</span></li>'; }).join('') + '</ul>' : '') +
       '</div><div class="df"><button type="button" class="btn btn-outline" data-x>닫기</button>' + (Store.refundable(b) > 0 ? '<button type="button" class="btn btn-ink" data-dr-refund>환불</button>' : '') + '</div></div>';
@@ -271,12 +271,46 @@
     function close() { document.removeEventListener('keydown', key, true); sc.remove(); if (prev && document.contains(prev)) prev.focus(); }
     function key(e) {
       if (e.key === 'Escape') { e.preventDefault(); close(); }
-      if (e.key === 'Tab') { var f = sc.querySelectorAll('button:not([disabled])'); var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+      if (e.key === 'Tab') { var f = sc.querySelectorAll('button:not([disabled]),a[href]'); var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
     }
     document.addEventListener('keydown', key, true);
     sc.addEventListener('mousedown', function (e) { if (e.target === sc) close(); });
-    sc.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) close(); if (e.target.closest('[data-dr-refund]')) { close(); refundModal(ref); } });
+    sc.addEventListener('click', function (e) {
+      if (e.target.closest('[data-x]')) close();
+      if (e.target.closest('[data-dr-refund]')) { close(); refundModal(ref); }
+      if (e.target.closest('a[href^="#/"]')) close();
+      var pr = e.target.closest('[data-testid=passport-reveal]'); if (pr) revealPassport(sc, b, pr);
+    });
     sc.querySelector('[data-x]').focus();
+  }
+  // 여권번호: 기본은 가림. '여권 전체 보기' 권한이 있는 현재 관리자만 전체 번호를 열람하고, 열람은 기록한다.
+  function me() { return (S().staff || []).filter(function (x) { return x.me; })[0] || null; }
+  function canPassport() { var m = me(); return !!(m && m.perms && m.perms.passport); }
+  function passportCell(b) {
+    var ok = canPassport();
+    return '<span class="pp-v" id="pp-v" data-testid="passport-value">' + esc(b.lead.passport) + '</span><span class="lock" id="pp-lock"><span class="ic-lock" aria-hidden="true"></span>전체 보기 권한 필요</span>' +
+      '<div class="pp-row"><button type="button" class="btn-sm" data-testid="passport-reveal" aria-describedby="perm-n" aria-pressed="false"><span class="v"><span class="ic-eye" aria-hidden="true"></span><span class="tx">전체 보기</span></span></button>' +
+      '<span class="muted pp-note" id="perm-n" role="status">' + (ok ? '내 권한: 여권 전체 보기 허용 · 열람하면 기록이 남습니다' : '내 권한으로는 볼 수 없습니다') + '</span></div>';
+  }
+  function revealPassport(sc, b, btn) {
+    var v = sc.querySelector('#pp-v'), lock = sc.querySelector('#pp-lock'), note = sc.querySelector('#perm-n');
+    if (!canPassport()) {
+      note.innerHTML = '<span class="ic-exclamation" aria-hidden="true"></span>권한 설정에서 허용 필요 · <a href="#/roles" data-testid="passport-perm-link">권한 설정 열기</a>';
+      note.classList.add('err'); return;
+    }
+    var on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(on));
+    btn.querySelector('.tx').textContent = on ? '가리기' : '전체 보기';
+    v.textContent = on ? (b.lead.passportFull || b.lead.passport) : b.lead.passport;
+    lock.className = on ? 'lock open' : 'lock';
+    lock.innerHTML = on ? '<span class="ic-eye" aria-hidden="true"></span>전체 표시 중' : '<span class="ic-lock" aria-hidden="true"></span>전체 보기 권한 필요';
+    if (on) {
+      var st = S(); st.passportLog = st.passportLog || [];
+      st.passportLog.unshift({ at: Store.nowIso(), ref: b.ref, by: me().name });
+      Store.commit();
+      note.textContent = '열람 기록: ' + fdt(st.passportLog[0].at) + ' · ' + me().name;
+      UI.toast(b.ref + ' 여권번호 열람을 기록했습니다');
+    } else note.textContent = '내 권한: 여권 전체 보기 허용 · 열람하면 기록이 남습니다';
   }
   function refundModal(ref) {
     var b = Store.booking(ref); if (!b) return;
@@ -422,27 +456,201 @@
     return '<div class="kpi' + (neg ? ' alert' : '') + '"><div class="k"><span class="' + ic + '" aria-hidden="true"></span>' + k + '</div><div class="v"><small>TWD</small>' + UI.num(v) + '</div><div class="s">' + s + '</div></div>';
   }
 
-  // ── 상담 내역 · 협의 후 구현 ─────────────────────────────
+  // ── 상담 내역 · 답장 ─────────────────────────────
   var LANGN = { ko: '한국어', 'zh-TW': '繁體中文', en: 'English', ja: '日本語' };
+  var MSGN = { user: '고객', bot: '자동 응답', sys: '안내', staff: '상담원' };
+  function chatChip(c) {
+    var last = c.messages[c.messages.length - 1];
+    if (last && last.from === 'staff') return '<span class="st ok"><span class="ic-check-circle" aria-hidden="true"></span>답장 완료</span>';
+    if (c.status === 'waiting') return '<span class="st warn"><span class="ic-clock" aria-hidden="true"></span>상담원 연결 대기 중</span>';
+    return '<span class="st info"><span class="ic-comment-alt" aria-hidden="true"></span>자동 응답 완료</span>';
+  }
   function chats() {
     var cs = (S().chats || []).slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; });
-    var html = head('상담 내역', '사용자 채팅 대화를 읽기 전용으로 봅니다. 답장은 협의 후 구현입니다.', '<span class="st mute" style="height:36px"><span class="ic-info" aria-hidden="true"></span>답장은 협의 후 구현</span>') +
+    var wait = cs.filter(function (c) { var l = c.messages[c.messages.length - 1]; return c.status === 'waiting' && !(l && l.from === 'staff'); }).length;
+    var html = head('상담 내역', '사용자 채팅 대화를 보고 상담원으로 답장합니다. 보낸 답장은 사용자 화면의 채팅 창에도 표시됩니다.', '<span class="st ' + (wait ? 'warn' : 'ok') + '" style="height:36px" data-testid="chat-wait-count"><span class="ic-clock" aria-hidden="true"></span>답장 대기 ' + wait + '건</span>') +
       (cs.length ? cs.map(function (c) {
-        return '<section class="card" aria-label="상담 ' + c.id + '"><div class="card-h"><h2>' + c.id + ' · ' + esc(c.customer) + '</h2><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="st info">' + (LANGN[c.lang] || c.lang) + '</span>' + (c.status === 'waiting' ? '<span class="st warn"><span class="ic-clock" aria-hidden="true"></span>상담원 연결 대기 중</span>' : '<span class="st ok"><span class="ic-check-circle" aria-hidden="true"></span>자동 응답 완료</span>') + '</span></div>' +
-          '<div class="chat-log">' + c.messages.map(function (m) { return '<div class="m ' + m.from + '"><span class="sr-only">' + (m.from === 'user' ? '고객' : m.from === 'agent' ? '상담원 요청' : '자동 응답') + ': </span>' + esc(m.text) + '<span class="t">' + Store.toLocal(m.at) + '</span></div>'; }).join('') + '</div></section>';
-      }).join('') : '<section class="card"><p class="muted" style="margin:0">상담 내역이 없습니다.</p></section>');
-    return { title: '상담 내역', html: html };
-  }
-  function soon(key) {
-    var o = key === 'roles' ? {
-      t: '권한 설정', ic: 'ic-lock', d: '직원별로 메뉴 접근과 개인정보(여권번호) 전체 보기 권한을 나눕니다.',
-      li: ['역할: 대표 관리자 · 예약 담당 · 정산 담당 · 상담 담당', '여권번호 전체 보기는 허용된 역할만, 열람 기록 남김', '환불 처리 금액 한도와 승인 단계']
-    } : {
-      t: '데이터 백업', ic: 'ic-database', d: '상품·예약·결제 데이터를 정기적으로 백업하고 필요할 때 복원합니다.',
-      li: ['매일 자동 백업, 30일 보관', '개인정보 항목은 암호화된 상태로 백업', '복원은 대표 관리자 승인 후 실행']
+        return '<section class="card" aria-label="상담 ' + c.id + '" data-testid="chat-thread" data-id="' + c.id + '"><div class="card-h"><h2>' + c.id + ' · ' + esc(c.customer) + (c.sample ? ' <span class="muted" style="font-size:13px;font-weight:500">샘플</span>' : '') + '</h2><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="st mute">' + (LANGN[c.lang] || c.lang) + '</span>' + chatChip(c) + '</span></div>' +
+          '<div class="chat-log">' + c.messages.map(function (m) { return '<div class="m ' + m.from + '"' + (m.from === 'staff' ? ' data-testid="chat-staff-msg"' : '') + '>' + (m.from === 'staff' ? '<b class="who">상담원</b>' : '<span class="sr-only">' + (MSGN[m.from] || '') + ': </span>') + esc(m.text) + '<span class="t">' + Store.toLocal(m.at) + '</span></div>'; }).join('') + '</div>' +
+          '<form class="reply" data-reply="' + c.id + '" novalidate><label class="sr-only" for="rp-' + c.id + '">' + c.id + ' 답장 입력</label><input class="inp" id="rp-' + c.id + '" data-testid="chat-reply-input" autocomplete="off" placeholder="답장을 입력하세요(고객 언어로 작성)" aria-describedby="rp-' + c.id + '-err"><button type="submit" class="btn btn-ink" data-testid="chat-reply-send"><span class="ic-paper-plane" aria-hidden="true"></span>보내기</button></form>' +
+          '<div class="err-a" id="rp-' + c.id + '-err" aria-live="polite"></div></section>';
+      }).join('') : '<section class="card"><p class="muted" style="margin:0">상담 내역이 없습니다. 사용자 화면 오른쪽 아래 채팅 버튼으로 대화를 시작하면 여기에 나타납니다.</p></section>');
+    return {
+      title: '상담 내역', html: html,
+      mount: function (el) {
+        el.addEventListener('submit', function (e) {
+          var f = e.target.closest('[data-reply]'); if (!f) return;
+          e.preventDefault();
+          var id = f.dataset.reply, inp = f.querySelector('input'), tx = inp.value.trim(), er = el.querySelector('#rp-' + id + '-err');
+          if (!tx) { er.innerHTML = '<span class="ic-exclamation" aria-hidden="true"></span>답장 내용을 입력하세요'; inp.setAttribute('aria-invalid', 'true'); inp.focus(); return; }
+          Store.replyChat(id, tx);
+          render({ keepScroll: true });
+          var n = document.getElementById('rp-' + id); if (n) n.focus();
+          UI.toast(id + ' 답장을 보냈습니다');
+        });
+      }
     };
-    var html = head(o.t, '') + '<section class="card soon"><span class="ic" aria-hidden="true"><span class="' + o.ic + '"></span></span><div><span class="st mute">협의 후 구현</span></div><h2>' + o.t + '</h2><p>' + o.d + ' 이 시연에서는 화면 자리만 보여 드리며 세부 사항은 협의 후 구현합니다.</p><ul>' + o.li.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></section>';
-    return { title: o.t, html: html };
+  }
+
+  // ── 권한 설정 ─────────────────────────────
+  var ROLES = { owner: '대표 관리자', booking: '예약 담당', finance: '정산 담당', support: '상담 담당' };
+  var PRESET = {
+    owner: { products: true, bookings: true, passport: true, settle: true }, booking: { products: false, bookings: true, passport: true, settle: false },
+    finance: { products: false, bookings: false, passport: false, settle: true }, support: { products: false, bookings: false, passport: false, settle: false }
+  };
+  var RD = null; // 저장 전 권한 체크 초안 { staffId: { role, perms } }
+  function rdInit() {
+    if (RD) return;
+    RD = {}; (S().staff || []).forEach(function (x) { RD[x.id] = { role: x.role, perms: JSON.parse(JSON.stringify(x.perms)) }; });
+  }
+  function rdChanges() {
+    var n = 0;
+    (S().staff || []).forEach(function (x) { var d = RD[x.id]; if (!d) return; if (d.role !== x.role) n++; Store.PERMS.forEach(function (p) { if (!!d.perms[p[0]] !== !!x.perms[p[0]]) n++; }); });
+    return n;
+  }
+  var lastAdded = null;
+  function roles() {
+    rdInit();
+    var st = S(), list = st.staff || [], log = (st.passportLog || []).slice(0, 5);
+    var html = head('권한 설정', '직원별로 메뉴 권한과 여권번호 전체 보기 권한을 정합니다. 체크를 바꾼 뒤 [저장]하면 바로 적용됩니다.', '<button type="button" class="btn btn-primary" data-testid="roles-add"><span class="ic-plus" aria-hidden="true"></span>직원 추가</button>') +
+      '<section class="card" aria-labelledby="rl-h"><div class="card-h"><h2 id="rl-h">직원 · 권한</h2><span class="muted" style="font-size:13px">' + list.length + '명 · 가상 직원(샘플)</span></div>' +
+      '<div class="rule"><span class="ic-info" aria-hidden="true"></span><div><b>여권 전체 보기</b>를 허용한 직원만 예약 상세에서 여권번호 전체를 볼 수 있고, 열람할 때마다 기록이 남습니다. 현재 로그인한 직원은 <b>나</b>로 표시됩니다.</div></div>' +
+      '<div class="tbl-wrap"><table class="tbl roles-tbl"><caption class="sr-only">직원별 역할과 권한</caption><thead><tr><th scope="col">직원</th><th scope="col">역할</th>' + Store.PERMS.map(function (p) { return '<th scope="col" class="c">' + p[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      list.map(function (x) {
+        var d = RD[x.id] || { role: x.role, perms: x.perms };
+        return '<tr data-testid="roles-row" data-id="' + x.id + '"' + (x.id === lastAdded ? ' class="new"' : '') + '><td class="nowrap"><b style="font-weight:600">' + esc(x.name) + '</b>' + (x.me ? ' <span class="st info" style="height:22px;font-size:12px">나</span>' : '') + (x.id === lastAdded ? ' <span class="st ok" style="height:22px;font-size:12px">신규</span>' : '') + '<span class="sub">' + esc(x.email) + '</span></td>' +
+          '<td><label class="sr-only" for="rr-' + x.id + '">' + esc(x.name) + ' 역할</label><select class="sel" id="rr-' + x.id + '" data-role="' + x.id + '" style="width:150px">' + Object.keys(ROLES).map(function (k) { return '<option value="' + k + '"' + (d.role === k ? ' selected' : '') + '>' + ROLES[k] + '</option>'; }).join('') + '</select></td>' +
+          Store.PERMS.map(function (p) { return '<td class="c"><label class="cbx-cell"><input type="checkbox" class="cbx" data-perm="' + p[0] + '" data-sid="' + x.id + '"' + (d.perms[p[0]] ? ' checked' : '') + '><span class="sr-only">' + esc(x.name) + ' ' + p[1] + '</span></label></td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="save-bar in-card"><span class="sp" id="roles-note" aria-live="polite">' + noteText() + '</span><button type="button" class="btn btn-outline" data-roles-undo>되돌리기</button><button type="button" class="btn btn-primary" data-testid="roles-save">저장</button></div></section>' +
+      '<section class="card" aria-labelledby="pl-h"><div class="card-h"><h2 id="pl-h">여권번호 열람 기록</h2><span class="muted" style="font-size:13px">최근 5건</span></div>' +
+      (log.length ? '<ul class="list-a" data-testid="passport-log">' + log.map(function (l) { return '<li><span>' + fdt(l.at) + ' · ' + esc(l.by) + '</span><span>' + l.ref + '</span></li>'; }).join('') + '</ul>' : '<p class="muted" style="margin:0;font-size:14px" data-testid="passport-log">아직 열람 기록이 없습니다. 예약 관리 → [상세] → 여권번호 [전체 보기]를 누르면 여기에 남습니다.</p>') + '</section>';
+    return {
+      title: '권한 설정', html: html,
+      mount: function (el) {
+        function note() { el.querySelector('#roles-note').textContent = noteText(); }
+        el.addEventListener('change', function (e) {
+          var c = e.target.closest('[data-perm]'); if (c) { RD[c.dataset.sid].perms[c.dataset.perm] = c.checked; note(); return; }
+          var r = e.target.closest('[data-role]'); if (r) { RD[r.dataset.role].role = r.value; note(); }
+        });
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-testid=roles-add]')) { addStaffModal(); return; }
+          if (e.target.closest('[data-roles-undo]')) { RD = null; render({ keepScroll: true }); UI.toast('저장하지 않은 변경을 되돌렸습니다'); return; }
+          if (e.target.closest('[data-testid=roles-save]')) {
+            var n = rdChanges();
+            (S().staff || []).forEach(function (x) { var d = RD[x.id]; if (d) { x.role = d.role; x.perms = JSON.parse(JSON.stringify(d.perms)); } });
+            Store.commit(); RD = null; render({ keepScroll: true });
+            var b = document.querySelector('[data-testid=roles-save]'); if (b) b.focus();
+            UI.toast(n ? '권한 설정을 저장했습니다 · 변경 ' + n + '건' : '권한 설정을 저장했습니다 · 변경 없음');
+          }
+        });
+      }
+    };
+  }
+  function noteText() { var n = RD ? rdChanges() : 0; return n ? '저장하지 않은 변경 ' + n + '건' : '저장된 권한이 적용 중입니다'; }
+  function addStaffModal() {
+    var m = UI.modal('<div class="modal-h"><h2>직원 추가</h2><button type="button" class="icon-btn" data-close aria-label="닫기"><span class="ic-cross" aria-hidden="true"></span></button></div><div class="modal-b">' +
+      '<div class="field"><label for="ns-name">이름<span class="req">*</span></label><input class="inp" id="ns-name" data-testid="roles-new-name" autocomplete="off" aria-describedby="ns-name-err"><div class="err-a" id="ns-name-err" aria-live="polite"></div></div>' +
+      '<div class="field"><label for="ns-email">이메일<span class="req">*</span></label><input class="inp" id="ns-email" type="email" data-testid="roles-new-email" autocomplete="off" placeholder="name@example.com" aria-describedby="ns-email-err"><div class="err-a" id="ns-email-err" aria-live="polite"></div></div>' +
+      '<div class="field"><label for="ns-role">역할</label><select class="sel" id="ns-role" data-testid="roles-new-role">' + Object.keys(ROLES).map(function (k) { return '<option value="' + k + '"' + (k === 'booking' ? ' selected' : '') + '>' + ROLES[k] + '</option>'; }).join('') + '</select>' +
+      '<div class="muted" style="font-size:13px;line-height:20px;margin-top:6px">역할의 기본 권한이 체크된 상태로 추가됩니다. 추가 후 표에서 바꿀 수 있습니다.</div></div></div>' +
+      '<div class="modal-f"><button type="button" class="btn btn-outline" data-close>취소</button><button type="button" class="btn btn-primary" data-testid="roles-add-confirm">추가</button></div>', { label: '직원 추가', focus: '#ns-name' });
+    m.el.querySelector('[data-testid=roles-add-confirm]').onclick = function () {
+      var nm = m.el.querySelector('#ns-name'), em = m.el.querySelector('#ns-email'), role = m.el.querySelector('#ns-role').value, bad = null;
+      function setErr(inp, msg) { var e = m.el.querySelector('#' + inp.id + '-err'); e.innerHTML = msg ? '<span class="ic-exclamation" aria-hidden="true"></span>' + msg : ''; inp.setAttribute('aria-invalid', msg ? 'true' : 'false'); if (msg && !bad) bad = inp; }
+      var ev = em.value.trim();
+      setErr(nm, nm.value.trim() ? '' : '이름을 입력하세요');
+      setErr(em, !ev ? '이메일을 입력하세요' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ev) ? '이메일 형식이 올바르지 않습니다' : (S().staff || []).some(function (x) { return x.email.toLowerCase() === ev.toLowerCase(); }) ? '이미 등록된 이메일입니다' : '');
+      if (bad) { bad.focus(); return; }
+      var st = S(); st.seq.staff = st.seq.staff || st.staff.length + 1;
+      var id = 'S' + String(st.seq.staff++).padStart(2, '0');
+      st.staff.push({ id: id, name: nm.value.trim(), email: ev, role: role, perms: JSON.parse(JSON.stringify(PRESET[role])) });
+      Store.commit();
+      if (RD) RD[id] = { role: role, perms: JSON.parse(JSON.stringify(PRESET[role])) };
+      lastAdded = id; m.close(); render({ keepScroll: true });
+      var row = document.querySelector('[data-testid=roles-row][data-id="' + id + '"]'); if (row) { row.scrollIntoView({ block: 'center' }); var s0 = row.querySelector('select'); if (s0) s0.focus(); }
+      UI.toast(nm.value.trim() + ' 직원을 추가했습니다 · ' + ROLES[role]);
+    };
+  }
+
+  // ── 데이터 백업 ─────────────────────────────
+  var BKIND = { auto: ['자동', 'mute', 'ic-clock'], manual: ['수동', 'info', 'ic-user'], upload: ['업로드', 'warn', 'ic-plus'] };
+  var FREQ = { daily: '매일', weekly: '매주 월요일', off: '사용 안 함' };
+  function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : UI.num(Math.max(1, Math.round(n / 1024))) + ' KB'; }
+  function stamp(iso) { return iso.slice(0, 10).replace(/-/g, '') + '-' + iso.slice(11, 16).replace(':', ''); }
+  function nextAuto(bk) {
+    if (bk.freq === 'off') return '자동 백업을 쓰지 않습니다';
+    var d = Store.addDays(Store.TODAY, 1);
+    if (bk.freq === 'weekly') { while (UI.parts(d).wd !== 1) d = Store.addDays(d, 1); }
+    return '다음 자동 백업 ' + fd(d) + ' ' + bk.time + ' (GMT+8)';
+  }
+  function backup() {
+    var bk = S().backup, hist = bk.history;
+    var html = head('데이터 백업', '상품·예약·결제·상담 데이터를 백업하고 필요할 때 이전 시점으로 복원합니다.',
+        '<button type="button" class="btn btn-outline" data-testid="backup-upload"><span class="ic-plus" aria-hidden="true"></span>백업 파일 업로드</button><button type="button" class="btn btn-primary" data-testid="backup-now"><span class="ic-database" aria-hidden="true"></span>지금 백업</button>') +
+      '<section class="card" aria-labelledby="bs-h"><div class="card-h"><h2 id="bs-h">자동 백업 설정</h2><span class="muted" style="font-size:13px" id="bk-next" data-testid="backup-next">' + nextAuto(bk) + '</span></div>' +
+      '<div class="bk-set"><div class="field"><label for="bk-freq">주기</label><select class="sel" id="bk-freq" data-testid="backup-freq">' + Object.keys(FREQ).map(function (k) { return '<option value="' + k + '"' + (bk.freq === k ? ' selected' : '') + '>' + FREQ[k] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="bk-time">시각(GMT+8)</label><select class="sel" id="bk-time">' + ['01:00', '03:00', '05:00'].map(function (t) { return '<option' + (bk.time === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="bk-keep">보관 기간</label><select class="sel" id="bk-keep">' + [7, 30, 90].map(function (k) { return '<option value="' + k + '"' + (bk.keep === k ? ' selected' : '') + '>' + k + '일</option>'; }).join('') + '</select></div>' +
+      '<button type="button" class="btn btn-ink" data-testid="backup-settings-save">설정 저장</button></div></section>' +
+      '<section class="card" aria-labelledby="bh-h"><div class="card-h"><h2 id="bh-h">백업 이력</h2><span class="muted" style="font-size:13px">' + hist.length + '건 · 개인정보 항목은 암호화해 보관</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><caption class="sr-only">백업 이력</caption><thead><tr><th scope="col">일시(GMT+8)</th><th scope="col">종류</th><th scope="col">파일</th><th scope="col" class="num">크기</th><th scope="col">상태</th><th scope="col"><span class="sr-only">작업</span></th></tr></thead><tbody>' +
+      hist.map(function (h, i) {
+        var k = BKIND[h.kind] || BKIND.manual;
+        return '<tr data-testid="backup-row" data-id="' + h.id + '"' + (h.fresh ? ' class="new"' : '') + '><td class="nowrap"><b style="font-weight:600">' + Store.toLocal(h.at) + '</b>' + (h.restoredAt ? '<span class="sub">복원 요청 ' + fdt(h.restoredAt) + '</span>' : '') + '</td>' +
+          '<td><span class="st ' + k[1] + '"><span class="' + k[2] + '" aria-hidden="true"></span>' + k[0] + '</span></td><td class="nowrap">' + esc(h.name) + (h.sample ? '<span class="sub">샘플 파일</span>' : '') + '</td><td class="num">' + kb(h.size) + '</td>' +
+          '<td><span class="st ok"><span class="ic-check-circle" aria-hidden="true"></span>' + (h.kind === 'upload' ? '검증 완료' : '완료') + '</span></td>' +
+          '<td><div class="acts"><button type="button" class="btn-sm" data-testid="backup-download" data-dl="' + h.id + '"><span class="v"><span class="ic-cloud-download" aria-hidden="true"></span>내려받기</span></button><button type="button" class="btn-sm" data-testid="backup-restore" data-rs="' + h.id + '"><span class="v"><span class="ic-undo" aria-hidden="true"></span>복원</span></button></div></td></tr>';
+      }).join('') + '</tbody></table></div><p class="muted" style="font-size:13px;margin:12px 0 0">[내려받기]는 이 브라우저에 저장된 현재 데이터(JSON)를 파일로 받습니다. [복원]은 시연에서 요청만 기록하고 데이터를 바꾸지 않습니다.</p></section>';
+    return {
+      title: '데이터 백업', html: html,
+      mount: function (el) {
+        function add(row, msg) {
+          var st = S(); st.seq.backup = st.seq.backup || st.backup.history.length + 1;
+          row.id = 'B-' + String(st.seq.backup++).padStart(4, '0');
+          st.backup.history.forEach(function (h) { delete h.fresh; });
+          row.fresh = true; st.backup.history.unshift(row); Store.commit(); render({ keepScroll: true }); UI.toast(msg);
+        }
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-testid=backup-now]')) {
+            var at = Store.nowIso();
+            add({ at: at, kind: 'manual', size: JSON.stringify(S()).length, status: 'ok', name: 'tidewind-' + stamp(at) + '.json' }, '백업을 만들었습니다 · ' + Store.toLocal(at));
+            return;
+          }
+          if (e.target.closest('[data-testid=backup-upload]')) {
+            var at2 = Store.nowIso(), nm = 'tidewind-backup-sample-' + String(S().seq.backup || 1).padStart(2, '0') + '.json';
+            add({ at: at2, kind: 'upload', size: 21100, status: 'ok', name: nm, sample: true }, '백업 파일을 올렸습니다 · ' + nm + '(샘플)');
+            return;
+          }
+          if (e.target.closest('[data-testid=backup-settings-save]')) {
+            var bk2 = S().backup;
+            bk2.freq = el.querySelector('#bk-freq').value; bk2.time = el.querySelector('#bk-time').value; bk2.keep = parseInt(el.querySelector('#bk-keep').value, 10);
+            Store.commit(); render({ keepScroll: true });
+            var sb = document.querySelector('[data-testid=backup-settings-save]'); if (sb) sb.focus();
+            UI.toast('자동 백업 설정을 저장했습니다 · ' + FREQ[bk2.freq] + (bk2.freq === 'off' ? '' : ' ' + bk2.time) + ' · ' + bk2.keep + '일 보관');
+            return;
+          }
+          var dl = e.target.closest('[data-dl]');
+          if (dl) {
+            var h = S().backup.history.filter(function (x) { return x.id === dl.dataset.dl; })[0];
+            var blob = new Blob([JSON.stringify(S(), null, 2)], { type: 'application/json' });
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = h ? h.name : 'tidewind-backup.json';
+            document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+            UI.toast('내려받기를 시작했습니다 · ' + a.download);
+            return;
+          }
+          var rs = e.target.closest('[data-rs]');
+          if (rs) {
+            var r = S().backup.history.filter(function (x) { return x.id === rs.dataset.rs; })[0]; if (!r) return;
+            UI.confirmDlg({ title: '이 시점으로 복원할까요?', body: Store.toLocal(r.at) + ' 백업(' + r.name + ')으로 복원합니다. 시연에서는 요청만 기록하고 현재 데이터는 바뀌지 않습니다.', yes: '복원', no: '취소' }).then(function (ok) {
+              if (!ok) return;
+              r.restoredAt = Store.nowIso(); Store.commit(); render({ keepScroll: true });
+              UI.toast(r.id + ' 복원 요청을 기록했습니다(샘플)');
+            });
+          }
+        });
+      }
+    };
   }
 
   // ── 라우터 ─────────────────────────────
@@ -458,7 +666,8 @@
     else if (name === 'reconcile') page = reconcile();
     else if (name === 'settlement') page = settlement();
     else if (name === 'chats') page = chats();
-    else if (name === 'roles' || name === 'backup') page = soon(name);
+    else if (name === 'roles') page = roles();
+    else if (name === 'backup') page = backup();
     if (!page) { location.replace(location.pathname + '#/dashboard'); return; }
     if (name !== 'products' || !parts[1]) draft = null;
     current = page;
@@ -468,7 +677,7 @@
     if (page.mount) page.mount(document.getElementById('main'));
     if (!opt.keepScroll) root.scrollTo(0, 0);
   }
-  root.onStoreChange = function () { draft = null; render({ keepScroll: true }); };
+  root.onStoreChange = function () { draft = null; RD = null; render({ keepScroll: true }); };
   root.addEventListener('hashchange', function () { render(); var m = document.getElementById('main'); if (m) m.focus({ preventScroll: true }); });
   function boot() {
     if (root.DemoKit && root.DemoKit.reset) root.DemoKit.reset({ position: 'bottom-left', confirm: '샘플 데이터로 초기화할까요? 예약·상품 변경이 모두 처음 상태로 돌아갑니다.', onReset: function () { localStorage.removeItem(Store.KEY); location.hash = '#/dashboard'; location.reload(); } });
