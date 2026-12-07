@@ -466,7 +466,7 @@
     var r = D.ins(id);
     if (r.signature) { var im = new Image(); im.onload = function () { ctx.drawImage(im, 0, 0, rect.width, rect.height); }; im.src = r.signature; }
     var drawing = false, last = null, total = r.signature ? 999 : 0;
-    function pt(e) { var b = pad.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+    function pt(e) { var b = pad.getBoundingClientRect(); return { x: (e.clientX - b.left) * rect.width / (b.width || 1), y: (e.clientY - b.top) * rect.height / (b.height || 1) }; }   // r3: 틀 축소(zoom)가 서명 뒤에 바뀌어도 획 위치를 처음 그린 크기에 맞춘다
     pad.addEventListener('pointerdown', function (e) {
       drawing = true; last = pt(e); try { pad.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
       ctx.beginPath(); ctx.arc(last.x, last.y, 1.2, 0, Math.PI * 2); ctx.fillStyle = '#1E2124'; ctx.fill(); e.preventDefault();
