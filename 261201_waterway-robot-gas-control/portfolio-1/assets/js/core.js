@@ -34,7 +34,7 @@
       { t: '2026-11-28 10:05', who: '최은정', what: 'RPT-2026-118 승인 · 발행' }
     ],
     difficulty: '보통', checklist: { c1: true, c2: true, c3: false, c4: false, c5: true, c6: false },
-    roles: {}, pipeEdits: {}, sysInfo: null
+    roles: {}, pipeEdits: {}, sysInfo: null, sensorCal: {}
   };
 
   App.load = function () {

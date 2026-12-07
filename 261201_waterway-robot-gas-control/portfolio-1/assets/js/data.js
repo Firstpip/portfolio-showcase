@@ -46,6 +46,33 @@
       { col: 'done', client: '한빛시 하수도사업소', title: '중앙로 B-1~B-2 구간 탐사', date: '12월 4일', robot: 'SR-02', who: ['avatar-01', 'avatar-08'], steps: [['사전 가스 측정', 1], ['구간 탐사 520 m', 1], ['결함 4건 분석', 1]] },
       { col: 'done', client: '가람구청', title: '시장 골목 하수관 탐사', date: '11월 20일', robot: 'SR-03', who: ['avatar-07'], note: '침전물 2건 · 준설 요청 완료' }
     ],
+    /* 관리자 기준 정보(가상 기관·현장). 현장 이름은 사용자 '접근 현장'과 같은 6곳 */
+    clients: [
+      { id: 'C-01', name: '한빛시 하수도사업소', type: '지자체 사업소', who: '최은정', whoRole: '하수시설팀장', img: 'avatar-06', tel: '000-0000-1101(가상)', contract: '연간 단가 계약', kind: 'ok', since: '2026-03' },
+      { id: 'C-02', name: '가람구청', type: '구청 건설과', who: '오승민', whoRole: '시설 주무관', img: 'avatar-05', tel: '000-0000-2202(가상)', contract: '건별 계약', kind: 'ok', since: '2026-07' },
+      { id: 'C-03', name: '누리군 상하수도과', type: '군청 상하수도과', who: '강민재', whoRole: '하수 담당 주무관', img: '', tel: '000-0000-3303(가상)', contract: '견적 제출 · 협의 중', kind: 'warn', since: '—' }
+    ],
+    sites: [
+      { id: 'S-01', name: '한빛시 중앙로 하수관로', client: '한빛시 하수도사업소', loc: '중앙로 M1~M8 (가상)', segs: 7, len: 1920, robot: 'SR-02', st: 'run', prog: 64, next: '12월 9일 B-4 구간' },
+      { id: 'S-02', name: '한빛시 남부 하수관', client: '한빛시 하수도사업소', loc: '남부순환로 (가상)', segs: 5, len: 1180, robot: 'SR-03', st: 'plan', next: '12월 21일 정밀 점검' },
+      { id: 'S-03', name: '한빛시 동부 합류식 관로', client: '한빛시 하수도사업소', loc: '동부 합류식 1계통 (가상)', segs: 6, len: 1460, robot: '', st: 'wait', next: '일정 협의 중' },
+      { id: 'S-04', name: '가람구청 북부 우수관로', client: '가람구청', loc: '북부 우수 간선 (가상)', segs: 4, len: 640, robot: 'SR-01', st: 'plan', next: '12월 14일 1차 탐사' },
+      { id: 'S-05', name: '가람구청 역전 지하차도', client: '가람구청', loc: '역전 지하차도 배수로 (가상)', segs: 3, len: 420, robot: 'SR-03', st: 'run', prog: 30, next: '복귀 후 재투입' },
+      { id: 'S-06', name: '가람구청 시장 골목', client: '가람구청', loc: '시장 골목 하수관 (가상)', segs: 2, len: 310, robot: '', st: 'done', next: '11월 20일 완료' }
+    ],
+    /* 가스 센서 10개. days = 마지막 교정 후 경과일(기준일 12-06), 교정 주기 90일 */
+    sensors: [
+      { id: 'GS-01', robot: 'SR-01', gas: 'H₂S', range: '0~100 ppm', days: 33 },
+      { id: 'GS-02', robot: 'SR-01', gas: 'LEL', range: '0~100 %LEL', days: 52 },
+      { id: 'GS-03', robot: 'SR-01', gas: 'O₂', range: '0~30 %', days: 33 },
+      { id: 'GS-04', robot: 'SR-02', gas: 'H₂S', range: '0~100 ppm', days: 78 },
+      { id: 'GS-05', robot: 'SR-02', gas: 'O₂', range: '0~30 %', days: 41 },
+      { id: 'GS-06', robot: 'SR-02', gas: 'CO', range: '0~500 ppm', days: 12 },
+      { id: 'GS-07', robot: 'SR-03', gas: 'CO', range: '0~500 ppm', days: 90 },
+      { id: 'GS-08', robot: 'SR-03', gas: 'CO₂', range: '0~5 %', days: 24 },
+      { id: 'GS-09', robot: 'SR-04', gas: 'H₂S', range: '0~100 ppm', days: 61 },
+      { id: 'GS-10', robot: 'SR-04', gas: 'O₂', range: '0~30 %', days: 84 }
+    ],
     users: [
       { img: 'avatar-01', name: '김현우', org: '관제센터 · 관제 운영자', role: '운영자', sites: 3 },
       { img: 'avatar-02', name: '이서연', org: '관로온 · 시스템 관리자', role: '관리자', sites: 6 },

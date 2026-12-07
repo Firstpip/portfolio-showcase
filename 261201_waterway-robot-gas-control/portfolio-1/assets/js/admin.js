@@ -1,4 +1,4 @@
-/* 관로온 관리자 화면 — admin.html 5개 메뉴(원본 users·tables·datatables·logs·settings). */
+/* 관로온 관리자 화면 — admin.html 10개 메뉴(관리 현황·발주처·현장·로봇·센서 + 원본 users·tables·datatables·logs·settings). */
 (function () {
   'use strict';
   var S = App.state, D = window.DATA, $ = App.$, $$ = App.$$, I = App.icon, esc = App.esc;
@@ -52,9 +52,9 @@
       '<div class="col-lg-8"><div class="card" data-component="robot-table"><div class="card-header"><div><h3 class="card-title">로봇</h3><p class="card-subtitle">등록 로봇 4대 · 펌웨어·배터리 상태</p></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>ID</th><th>모델</th><th>상태</th><th>펌웨어</th><th class="text-end">배터리</th><th>현재 위치</th></tr></thead><tbody>' +
         D.robots.map(function (r) { var st = S.robotState[r.id]; return '<tr><td class="fw-medium">' + r.id + '</td><td>' + r.model + '</td><td>' + App.badge(App.ROBOT_KIND[st] || 'info', st) + '</td><td class="tnum">v' + r.fw + '</td><td class="text-end tnum">' + r.battery + ' %</td><td class="text-secondary">' + r.site + '</td></tr>'; }).join('') +
         '</tbody></table></div></div></div>' +
-      '<div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">센서 교정 현황</h3></div><div class="card-body"><div class="d-flex text-secondary small fw-medium mb-2"><span>센서</span><span class="ms-auto">교정 후 경과</span></div>' +
-        [['SR-02 H₂S', 78], ['SR-02 O₂', 41], ['SR-01 H₂S', 33], ['SR-01 LEL', 52], ['SR-03 CO', 90], ['SR-03 CO₂', 24], ['SR-04 H₂S', 61]].map(function (s) { return '<div class="d-flex align-items-center gap-2 mb-2"><div class="flex-fill position-relative rounded" style="background:#f0f6fd;height:28px"><div class="position-absolute top-0 bottom-0 start-0 rounded" style="width:' + Math.round(s[1] / 90 * 100) + '%;background:' + (s[1] >= 80 ? '#fbe2c4' : '#d6e6f8') + '"></div><span class="position-relative ps-2 lh-lg">' + s[0] + '</span></div><span class="tnum text-end" style="width:3.5rem">' + s[1] + '일</span></div>'; }).join('') +
-        '<div class="small text-secondary mt-2">교정 주기 90일 · 80일 이상 주황</div></div></div></div>' +
+      '<div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">센서 교정 현황 <span class="text-secondary fs-5 fw-normal">일부</span></h3></div><div class="card-body"><div class="d-flex text-secondary small fw-medium mb-2"><span>센서</span><span class="ms-auto">교정 후 경과</span></div>' +
+        ['GS-04', 'GS-05', 'GS-01', 'GS-02', 'GS-07', 'GS-08', 'GS-09'].map(function (id) { var x = D.sensors.filter(function (y) { return y.id === id; })[0]; return [x.robot + ' ' + x.gas, sensorDays(x)]; }).map(function (s) { return '<div class="d-flex align-items-center gap-2 mb-2"><div class="flex-fill position-relative rounded" style="background:#f0f6fd;height:28px"><div class="position-absolute top-0 bottom-0 start-0 rounded" style="width:' + Math.round(s[1] / 90 * 100) + '%;background:' + (s[1] >= CAL ? '#f6c9c9' : s[1] >= 80 ? '#ffe2a8' : '#cfe2f6') + '"></div><span class="position-relative ps-2 lh-lg">' + s[0] + '</span></div><span class="tnum text-end" style="width:3.5rem">' + s[1] + '일</span></div>'; }).join('') +
+        '<div class="small text-secondary mt-2" style="word-break:keep-all">교정 주기 90일 · 80일 이상 주황(교정 임박) · 90일 이상 빨강(교정 필요) · 센서 10개 중 7개 표시 — <a href="#/sensors" class="hit">센서 전체 보기</a></div></div></div></div>' +
       '<div class="col-12"><div class="card"><div class="card-header"><div><h3 class="card-title">관로 구간</h3><p class="card-subtitle">관경·길이·재질을 직접 고치면 관제 화면 관로도와 견적에 쓰입니다 · 도면 파일 교체는 협의 후 구현</p></div></div><div class="table-responsive"><table class="table card-table table-vcenter table-striped text-nowrap"><thead><tr><th>구간</th><th>맨홀</th><th class="text-end">길이</th><th class="text-end">관경</th><th>재질</th><th>탐사</th><th class="text-end">편집</th></tr></thead><tbody>' +
         segs.map(function (s) { return '<tr><td class="fw-medium">' + s.id + (s.edited ? ' <span class="st st-info">수정됨</span>' : '') + '</td><td class="text-secondary">' + s.a + ' → ' + s.b + '</td><td class="text-end tnum" data-seg-len="' + s.id + '">' + s.len + ' m</td><td class="text-end tnum">' + s.dia + ' mm</td><td>' + s.mat + '</td><td>' + (s.st === 'done' ? App.badge('ok', '완료') : s.st === 'run' ? App.badge('info', '진행 중') : App.badge('off', '예정')) + '</td><td class="text-end"><button type="button" class="btn btn-sm" data-edit-seg="' + s.id + '">' + I('pencil') + '편집</button></td></tr>'; }).join('') +
         '</tbody></table></div></div></div>' +
@@ -145,8 +145,116 @@
     }
   }
 
+  /* ── 관리 현황 · 발주처 · 현장 · 로봇 · 센서 (관리자 기준 정보·장비 화면) ── */
+  var BASE = new Date(2026, 11, 6), CAL = 90;
+  function md(d) { return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }
+  function sensorDays(s) { return s.id in S.sensorCal ? S.sensorCal[s.id] : s.days; }
+  function sensorInfo(s) {
+    var d = sensorDays(s), last = new Date(BASE.getTime() - d * 864e5), next = new Date(last.getTime() + CAL * 864e5);
+    var kind = d >= CAL ? 'bad' : d >= 80 ? 'warn' : 'ok', label = d >= CAL ? '교정 필요' : d >= 80 ? '교정 임박' : '정상';
+    return { d: d, last: md(last), next: md(next), kind: kind, label: label };
+  }
+  function siteSt(st, prog) {
+    if (st === 'run') return '<span class="st st-info">' + I('activity') + '진행 중 ' + prog + '%</span>';
+    if (st === 'plan') return '<span class="st st-off">' + I('calendar') + '예정</span>';
+    if (st === 'done') return App.badge('ok', '완료');
+    return '<span class="st st-warn">' + I('clock') + '대기</span>';
+  }
+  function bindSoon(root) { $$('[data-action=soon]', root).forEach(function (b) { b.addEventListener('click', function () { App.toast(b.getAttribute('data-name') + '은(는) 협의 후 구현합니다'); }); }); }
+  function calBars(list) {
+    return list.map(function (s) { var f = sensorInfo(s), w = Math.min(100, Math.round(f.d / CAL * 100));
+      return '<div class="d-flex align-items-center gap-2 mb-2"><div class="flex-fill position-relative rounded" style="background:#f0f6fd;height:28px"><div class="position-absolute top-0 bottom-0 start-0 rounded" style="width:' + w + '%;background:' + (f.kind === 'ok' ? '#cfe2f6' : f.kind === 'warn' ? '#ffe2a8' : '#f6c9c9') + '"></div><span class="position-absolute top-0 bottom-0 start-0 d-flex align-items-center px-2 small fw-medium">' + s.id + ' · ' + s.robot + ' ' + s.gas + '</span></div><span class="tnum small fw-medium" style="min-width:3.25rem;text-align:right">' + f.d + '일</span></div>'; }).join('');
+  }
+
+  function renderOverview() {
+    var on = D.robots.filter(function (r) { return r.online; }).length;
+    var due = D.sensors.filter(function (s) { return sensorInfo(s).d >= 80; }).sort(function (a, b) { return sensorDays(b) - sensorDays(a); });
+    var runSites = D.sites.filter(function (s) { return s.st === 'run'; }).length;
+    var rc = { '관리자': 0, '운영자': 0, '열람자': 0 }; D.users.forEach(function (u) { rc[role(u)]++; });
+    $('#sub-overview').textContent = '발주처 ' + D.clients.length + '곳 · 현장 ' + D.sites.length + '곳 · 로봇 ' + D.robots.length + '대 · 센서 ' + D.sensors.length + '개 · 사용자 ' + D.users.length + '명';
+    var kpi = [['clients', 'building', '발주처', D.clients.length, '곳', '계약 ' + D.clients.filter(function (c) { return c.kind === 'ok'; }).length + ' · 협의 ' + D.clients.filter(function (c) { return c.kind !== 'ok'; }).length],
+      ['sites', 'map-2', '현장', D.sites.length, '곳', '진행 중 ' + runSites + '곳'],
+      ['robots', 'robot', '로봇', D.robots.length, '대', '온라인 ' + on + ' · 오프라인 ' + (D.robots.length - on)],
+      ['sensors', 'activity', '센서', D.sensors.length, '개', '교정 임박·필요 ' + due.length + '개'],
+      ['users', 'users', '사용자', D.users.length, '명', '관리자 ' + rc['관리자'] + ' · 운영자 ' + rc['운영자'] + ' · 열람자 ' + rc['열람자']]];
+    var warn = LOG.filter(function (l) { return l[1] !== 'INFO'; }).slice(-5).reverse();
+    $('#v-overview').innerHTML = '<div class="row row-deck row-cards" data-component="admin-overview"><div class="col-12"><div class="row row-cards">' +
+      kpi.map(function (k) { return '<div class="col-sm-6 col-lg"><a class="card card-link card-link-pop text-reset" href="#/' + k[0] + '" data-kpi="' + k[0] + '"><div class="card-body"><div class="d-flex align-items-center mb-2"><span class="subheader">' + k[2] + '</span><span class="ms-auto text-secondary">' + I(k[1]) + '</span></div><div class="h1 mb-1 tnum">' + k[3] + '<span class="fs-4 fw-normal text-secondary ms-1">' + k[4] + '</span></div><div class="text-secondary small">' + k[5] + '</div></div></a></div>'; }).join('') + '</div></div>' +
+      '<div class="col-lg-6"><div class="card"><div class="card-header"><div><h3 class="card-title">교정 임박 센서</h3><p class="card-subtitle">교정 후 80일 이상 · 주기 90일</p></div><div class="card-actions"><a href="#/sensors" class="btn btn-ghost-primary">센서 전체</a></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>센서</th><th>로봇</th><th>항목</th><th class="text-end">경과</th><th>상태</th></tr></thead><tbody>' +
+        (due.length ? due.map(function (s) { var f = sensorInfo(s); return '<tr><td class="fw-medium">' + s.id + '</td><td>' + s.robot + '</td><td>' + s.gas + '</td><td class="text-end tnum">' + f.d + '일</td><td>' + App.badge(f.kind, f.label) + '</td></tr>'; }).join('') : '<tr><td colspan="5" class="text-center text-secondary py-4">교정이 임박한 센서가 없습니다.</td></tr>') +
+        '</tbody></table></div></div></div>' +
+      '<div class="col-lg-6"><div class="card"><div class="card-header"><div><h3 class="card-title">최근 경고·오류</h3><p class="card-subtitle">운영 로그 WARN·ERROR 최근 5건</p></div><div class="card-actions"><a href="#/logs" class="btn btn-ghost-primary">운영 로그</a></div></div><div class="list-group list-group-flush">' +
+        warn.map(function (l) { return '<div class="list-group-item"><div class="d-flex align-items-center gap-2">' + App.badge(l[1] === 'ERROR' ? 'bad' : 'warn', l[1]) + '<span class="text-truncate">' + esc(l[3]) + '</span><span class="ms-auto text-secondary small tnum">' + esc(l[0].slice(11, 16)) + '</span></div></div>'; }).join('') +
+        '</div></div></div>' +
+      '<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">로봇 상태 요약</h3><div class="card-actions"><a href="#/robots" class="btn btn-ghost-primary">로봇 관리</a></div></div><div class="card-body"><div class="row g-3">' +
+        D.robots.map(function (r) { var st = S.robotState[r.id]; return '<div class="col-sm-6 col-lg-3"><div class="d-flex align-items-center gap-2 mb-1"><strong>' + r.id + '</strong>' + App.badge(App.ROBOT_KIND[st] || 'info', st) + '<span class="ms-auto tnum small">' + r.battery + ' %</span></div><div class="progress progress-sm" role="progressbar" aria-label="' + r.id + ' 배터리" aria-valuenow="' + r.battery + '" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar' + (r.battery < 40 ? ' bg-warning' : '') + '" style="width:' + r.battery + '%"></div></div><div class="small text-secondary mt-1">' + esc(r.site) + '</div></div>'; }).join('') +
+        '</div></div></div></div></div>';
+  }
+
+  function renderClients() {
+    var runN = D.tasks.filter(function (t) { return t.col === 'run'; }).length;
+    $('#sub-clients').textContent = '발주처 ' + D.clients.length + '곳 · 진행 프로젝트 ' + runN + '건';
+    function cnt(c, col) { return D.tasks.filter(function (t) { return t.client === c.name.split(' ')[0] || t.client === c.name; }).filter(function (t) { return t.col === col; }); }
+    $('#v-clients').innerHTML = '<div class="row row-cards" data-component="client-cards">' +
+      D.clients.map(function (c) {
+        var sites = D.sites.filter(function (s) { return s.client === c.name; }), run = cnt(c, 'run'), plan = cnt(c, 'plan'), done = cnt(c, 'done');
+        var av = c.img ? '<span class="avatar" style="background-image:url(assets/img/' + c.img + '.webp)"></span>' : '<span class="avatar" aria-hidden="true">' + c.who.slice(0, 1) + '</span>';
+        return '<div class="col-lg-4"><div class="card h-100"><div class="card-header"><div><h3 class="card-title">' + I('building', 'me-1') + c.name + '</h3><p class="card-subtitle">' + c.type + ' · 거래 시작 ' + c.since + '</p></div></div>' +
+          '<div class="card-body"><div class="d-flex align-items-center gap-3 mb-3">' + av + '<div><div class="fw-medium">담당 ' + c.who + '</div><div class="text-secondary small">' + c.whoRole + ' · ' + c.tel + '</div></div></div>' +
+          '<div class="mb-3">' + App.badge(c.kind === 'ok' ? 'ok' : 'warn', c.contract) + '</div>' +
+          '<div class="row g-0 text-center border rounded mb-3">' + [['현장', sites.length], ['진행', run.length], ['예정', plan.length], ['완료', done.length]].map(function (x, i) { return '<div class="col py-2' + (i ? ' border-start' : '') + '"><div class="h3 m-0 tnum">' + x[1] + '</div><div class="small text-secondary">' + x[0] + '</div></div>'; }).join('') + '</div>' +
+          '<div class="subheader mb-2">진행 프로젝트</div>' + (run.length ? '<ul class="list-unstyled mb-0">' + run.map(function (t) { return '<li class="d-flex align-items-center gap-2 py-1">' + I('activity', 'text-primary') + '<span>' + t.title + '</span><span class="ms-auto text-secondary small tnum">' + t.robot + (t.prog ? ' · ' + t.prog + '%' : '') + '</span></li>'; }).join('') + '</ul>' : '<div class="text-secondary">진행 중인 프로젝트가 없습니다.</div>') + '</div>' +
+          '<div class="card-footer-btns">' + (sites.length ? '<a class="btn btn-ghost-secondary" href="#/sites?c=' + c.id + '">' + I('map-2') + '현장 ' + sites.length + '곳 보기</a>' : '<button type="button" class="btn btn-ghost-secondary" data-action="soon" data-name="현장 등록">' + I('plus') + '현장 등록</button>') + '</div></div></div>';
+      }).join('') + '</div>';
+    bindSoon($('#v-clients'));
+  }
+
+  function renderSites() {
+    var m = location.hash.match(/[?&]c=(C-\d+)/), sel = $('#site-client');
+    if (!sel.options[1]) { sel.innerHTML += D.clients.map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join(''); sel.addEventListener('change', function () { location.hash = sel.value ? '#/sites?c=' + sel.value : '#/sites'; }); }
+    sel.value = m ? m[1] : '';
+    var c = D.clients.filter(function (x) { return x.id === sel.value; })[0];
+    var list = D.sites.filter(function (s) { return !c || s.client === c.name; });
+    $('#sub-sites').textContent = c ? c.name + ' 현장 ' + list.length + '곳' : '현장 ' + D.sites.length + '곳 · 진행 중 ' + D.sites.filter(function (s) { return s.st === 'run'; }).length + '곳 · 관로 ' + D.sites.reduce(function (a, s) { return a + s.segs; }, 0) + '구간';
+    if (!list.length) { $('#v-sites').innerHTML = '<div class="card"><div class="empty"><p class="empty-title">' + c.name + '에 등록된 현장이 없습니다</p><p class="empty-subtitle text-secondary">계약이 확정되면 현장을 등록합니다(협의 중).</p><div class="empty-action"><a href="#/sites" class="btn btn-primary">모든 현장 보기</a></div></div></div>'; return; }
+    $('#v-sites').innerHTML = '<div class="card" data-component="site-table"><div class="card-header"><div><h3 class="card-title">현장 목록</h3><p class="card-subtitle">관로 구간 수·배정 로봇은 장비·관로 정보와 같은 데이터를 씁니다</p></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>현장</th><th>발주처</th><th>위치</th><th class="text-end">관로 구간</th><th class="text-end">총 연장</th><th>배정 로봇</th><th>진행 상태</th><th>다음 일정</th><th></th></tr></thead><tbody>' +
+      list.map(function (s) { return '<tr><td><div class="fw-medium">' + s.name + '</div><div class="small text-secondary">' + s.id + '</div></td><td>' + s.client + '</td><td class="text-secondary">' + s.loc + '</td><td class="text-end tnum">' + s.segs + '구간</td><td class="text-end tnum">' + s.len.toLocaleString('ko-KR') + ' m</td><td>' + (s.robot ? s.robot + ' <span class="text-secondary small">' + S.robotState[s.robot] + '</span>' : '<span class="text-secondary">미배정</span>') + '</td><td>' + siteSt(s.st, s.prog) + '</td><td class="text-secondary">' + s.next + '</td><td class="text-end">' + (s.id === 'S-01' ? '<a href="#/assets" class="btn btn-ghost-primary">관로 구간</a>' : '') + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  }
+
+  function renderRobots() {
+    var latest = '2.4.1', on = D.robots.filter(function (r) { return r.online; }).length;
+    $('#sub-robots').textContent = '등록 ' + D.robots.length + '대 · 온라인 ' + on + '대 · 최신 펌웨어 v' + latest;
+    function assigned(id) { var l = D.sites.filter(function (s) { return s.robot === id; }).map(function (s) { return s.name.replace(/^(한빛시|가람구청) /, ''); }); return l.length ? l.join(', ') : '<span class="text-secondary">없음</span>'; }
+    $('#v-robots').innerHTML = '<div class="row row-deck row-cards">' +
+      '<div class="col-12"><div class="card" data-component="robot-registry"><div class="card-header"><div><h3 class="card-title">로봇 목록</h3><p class="card-subtitle">펌웨어·배터리·통신·배정 현장</p></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>로봇</th><th>상태</th><th>펌웨어</th><th style="min-width:10rem">배터리</th><th>유선</th><th>무선</th><th>배정 현장</th><th>현재 위치</th></tr></thead><tbody>' +
+        D.robots.map(function (r) { var st = S.robotState[r.id], old = r.fw !== latest;
+          return '<tr><td><div class="fw-medium">' + r.id + '</div><div class="small text-secondary">' + r.model + '</div></td><td>' + App.badge(App.ROBOT_KIND[st] || 'info', st) + '</td><td class="tnum">v' + r.fw + ' ' + (old ? '<span class="st st-warn">' + I('refresh') + '업데이트 필요</span>' : '<span class="st st-ok">' + I('circle-check') + '최신</span>') + '</td>' +
+            '<td><div class="d-flex align-items-center gap-2"><div class="progress progress-sm flex-fill" role="progressbar" aria-label="' + r.id + ' 배터리" aria-valuenow="' + r.battery + '" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar' + (r.battery < 40 ? ' bg-warning' : '') + '" style="width:' + r.battery + '%"></div></div><span class="tnum small" style="min-width:2.75rem;text-align:right">' + r.battery + ' %</span></div></td>' +
+            '<td>' + (r.wired === '정상' ? r.wired : '<span class="text-danger fw-medium">' + r.wired + '</span>') + '</td><td class="tnum">' + r.wifi + '</td><td>' + assigned(r.id) + '</td><td class="text-secondary">' + esc(r.site) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div></div>' +
+      '<div class="col-lg-4"><div class="card"><div class="img-responsive img-responsive-16x9 card-img-top" style="background-image:url(assets/img/robot-hero.webp)" role="img" aria-label="관로 탐사 로봇(생성 이미지)"></div><div class="card-body"><h3 class="card-title mb-1">보유 기종</h3><div class="text-secondary">SR-600 바퀴형 2대 · SR-450 궤도형 2대</div></div></div></div>' +
+      '<div class="col-lg-8"><div class="card"><div class="card-header"><div><h3 class="card-title">펌웨어 현황</h3><p class="card-subtitle">업데이트는 로봇이 대기 상태일 때 원격으로 진행합니다</p></div></div><div class="list-group list-group-flush">' +
+        D.robots.map(function (r) { var old = r.fw !== latest; return '<div class="list-group-item"><div class="d-flex align-items-center gap-3"><strong style="min-width:3.5rem">' + r.id + '</strong><span class="tnum">v' + r.fw + (old ? ' → v' + latest : '') + '</span><span class="ms-auto">' + (old ? '<button type="button" class="btn btn-sm" data-action="soon" data-name="' + r.id + ' 펌웨어 업데이트">업데이트 예약</button>' : '<span class="text-secondary">최신 버전</span>') + '</span></div></div>'; }).join('') +
+        '</div></div></div></div>';
+    bindSoon($('#v-robots'));
+  }
+
+  function renderSensors() {
+    var info = D.sensors.map(sensorInfo), due = info.filter(function (f) { return f.d >= 80; }).length;
+    $('#sub-sensors').textContent = '가스 센서 ' + D.sensors.length + '개 · 교정 임박·필요 ' + due + '개';
+    var sorted = D.sensors.slice().sort(function (a, b) { return sensorDays(b) - sensorDays(a); });
+    $('#v-sensors').innerHTML = '<div class="row row-deck row-cards">' +
+      '<div class="col-lg-4"><div class="card" data-component="sensor-calibration"><div class="card-header"><div><h3 class="card-title">교정 현황</h3><p class="card-subtitle">교정 후 경과일이 긴 순</p></div></div><div class="card-body"><div class="d-flex text-secondary small fw-medium mb-2"><span>센서</span><span class="ms-auto">경과</span></div>' + calBars(sorted) +
+        '<div class="small text-secondary mt-2">교정 주기 90일 · 80일 이상 주황 · 90일 이상 빨강</div></div></div></div>' +
+      '<div class="col-lg-8"><div class="card"><div class="card-header"><div><h3 class="card-title">센서 목록</h3><p class="card-subtitle">로봇에 장착된 가스 센서 ' + D.sensors.length + '개</p></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>센서</th><th>로봇</th><th>항목</th><th>측정 범위</th><th>마지막 교정</th><th>다음 교정</th><th>상태</th><th></th></tr></thead><tbody>' +
+        D.sensors.map(function (s) { var f = sensorInfo(s); return '<tr><td class="fw-medium">' + s.id + '</td><td>' + s.robot + '</td><td>' + s.gas + '</td><td class="text-secondary tnum">' + s.range + '</td><td class="tnum">' + f.last + '</td><td class="tnum">' + f.next + '</td><td><span class="st-slot">' + App.badge(f.kind, f.label) + '</span></td><td class="text-end">' + (f.d >= 80 ? '<button type="button" class="btn btn-sm" data-cal="' + s.id + '">교정 완료</button>' : '<span class="d-inline-block" style="height:44px" aria-hidden="true"></span>') + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div></div></div>';
+    $$('[data-cal]').forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-cal'); S.sensorCal[id] = 0; App.commit(); renderSensors(); renderOverview(); renderAssets(); App.toast(id + ' 교정 완료로 기록했습니다(교정일 12월 6일)'); }); });
+  }
+
   function boot() {
-    renderUsers(); renderAssets(); renderData(); renderLogs(); renderSettings();
+    renderOverview(); renderClients(); renderSites(); renderRobots(); renderSensors(); renderUsers(); renderAssets(); renderData(); renderLogs(); renderSettings();
     App.initHeader();
     $('#user-q').addEventListener('input', renderUsers);
     $('#role-save').addEventListener('click', function () { var u = D.users[roleIdx]; S.roles[u.name] = rolePick; App.commit(); App.modal('role-modal').hide(); renderUsers(); App.toast(u.name + ' 권한을 ' + rolePick + '(으)로 바꿨습니다'); });
@@ -160,7 +268,7 @@
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' })); a.download = 'measurements-sample.csv'; document.body.appendChild(a); a.click(); a.remove();
       App.toast('측정 기록 ' + rows.length + '건을 CSV로 내려받았습니다');
     });
-    App.router(['users', 'assets', 'data', 'logs', 'settings'], 'users');
+    App.router(['overview', 'clients', 'sites', 'robots', 'sensors', 'users', 'assets', 'data', 'logs', 'settings'], 'overview', function (k) { if (k === 'sites') renderSites(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
