@@ -1,4 +1,4 @@
-/* 관제 운영자 화면 index.html — 메뉴 9개 + 이벤트 상세. 원본 섹션 대응: plan.md '원본 섹션 → 데모 섹션' */
+/* 관제 운영자 화면 index.html — 메뉴 12개 + 이벤트 상세. 원본 섹션 대응: plan.md '원본 섹션 → 데모 섹션' */
 (function (root) {
   'use strict';
   var DB = root.DB, App = root.App, icon = root.icon, Charts = root.Charts, Floor = root.Floor, esc = App.esc;
@@ -8,7 +8,7 @@
   function count(st) { return S().robots.filter(function (r) { return st.indexOf(r.state) >= 0; }).length; }
   function evProgress(e) { return e.state === 'resolved' ? 100 : e.state === 'dispatched' ? 60 : 20; }
 
-  /* =========================================================== 관제 홈 */
+  /* =========================================================== 관제 현황(메뉴 '관제 현황', 경로 #/ — 이전 이름 '관제 홈') */
   var homeUi = { period: '24h', cam: { robot: 'R-02', mode: 'rgb' }, q: '', page: 1 };
   function camSrc(robotId, mode) {
     var r = DB.robot(robotId);
@@ -36,7 +36,7 @@
       return '<div class="dropdown"><button type="button" class="btn-inline" data-dd="pd-' + id + '" aria-expanded="false">' + (p ? '최근 24시간' : '최근 7일') + icon('chevDown', 'icon-sm') + '</button>' +
         '<div class="dropdown-menu" id="pd-' + id + '"><button type="button" class="dropdown-item" data-period="24h">' + (p ? icon('check') : '<span style="width:20px"></span>') + '최근 24시간</button><button type="button" class="dropdown-item" data-period="7d">' + (!p ? icon('check') : '<span style="width:20px"></span>') + '최근 7일</button></div></div>';
     };
-    var h = App.pageHeader({ pretitle: '판교 제1센터 · 실시간', title: '실시간 관제',
+    var h = App.pageHeader({ pretitle: '판교 제1센터 · 실시간 관제', title: '관제 현황',
       actions: '<a class="btn hide-sm" href="#/floor">' + icon('map') + '평면도 열기</a><a class="btn btn-primary" data-testid="page-primary-btn" href="' + (f ? '#/events/' + f.id : '#/events') + '">' + icon('alert') + '이벤트 대응</a>' });
     var b = '<div class="page-body">';
     // 1줄
@@ -661,6 +661,174 @@
   }
   function analyticsMount(el) { el.addEventListener('click', function (e) { var b = e.target.closest('[data-an]'); if (b) { anUi.period = b.getAttribute('data-an'); App.rerender(); } }); }
 
+  /* =========================================================== 영상 관제 (메뉴 '영상 관제' — 관제 현황의 실시간 영상 카드를 전용 화면으로) */
+  var vidUi = { robot: 'R-02', mode: 'rgb' };
+  function video() {
+    var s = S(), r = DB.robot(vidUi.robot) || s.robots[0], m = vidUi.mode;
+    var liveN = s.robots.filter(function (x) { return !camSrc(x.id, m).ph; }).length;
+    var modeBtns = '<div class="btn-group" role="group" aria-label="카메라 종류">' +
+      '<button type="button" class="btn" data-vid-mode="rgb" data-testid="video-mode-rgb" aria-pressed="' + (m === 'rgb') + '">RGB</button><button type="button" class="btn" data-vid-mode="thermal" data-testid="video-mode-thermal" aria-pressed="' + (m === 'thermal') + '">열화상</button></div>';
+    var h = App.pageHeader({ pretitle: '판교 제1센터 · 카메라 ' + (s.robots.length * 2) + '채널 · 수신 ' + liveN + '대', title: '영상 관제',
+      actions: modeBtns + '<a class="btn btn-primary" data-testid="page-primary-btn" href="#/control?robot=' + r.id + '">' + icon('steering') + '원격 제어</a>' });
+    var f = DB.ev('EV-1206-014');
+    var b = '<div class="page-body"><div class="row">' +
+      '<div class="col-8"><div class="card" data-testid="video-main"><div class="card-header"><h3 class="card-title">선택 채널 · ' + r.id + ' ' + r.name + '</h3>' + App.robotState(r) + '</div>' +
+      '<div class="card-body">' + videoFrame(r.id, m, true) +
+      '<div class="vid-meta mt-3"><div><span class="subheader">위치</span><b>' + esc(r.loc) + '</b></div><div><span class="subheader">배터리</span><b class="tnum">' + r.battery + '%</b></div>' +
+      '<div><span class="subheader">통신</span><b class="tnum">' + (r.state === 'offline' ? '끊김 · ' + r.lastSeen : r.latency + 'ms') + '</b></div><div><span class="subheader">장치 경고</span><b>' + (r.warn ? esc(r.warn) : '없음') + '</b></div></div>' +
+      '<p class="text-secondary mt-2">샘플 정지 이미지 · 실제 스트리밍은 구축 범위</p></div></div></div>' +
+      '<div class="col-4 col-stack"><div class="card"><div class="card-header"><h3 class="card-title">로봇 선택</h3><span class="text-muted">' + s.robots.length + '대</span></div><div class="pick-list" role="group" aria-label="영상 로봇 선택">' +
+      s.robots.map(function (x) {
+        return '<button type="button" class="pick-item" data-vid-robot="' + x.id + '" data-testid="video-robot" aria-pressed="' + (x.id === r.id) + '"><span class="pi-main"><b>' + x.id + '</b> ' + x.name + '<span class="pi-sub">' + esc(x.loc) + '</span></span>' + App.robotState(x) + '</button>';
+      }).join('') + '</div></div>' +
+      (f ? '<div class="card"><div class="card-header"><h3 class="card-title">이벤트 연계 영상</h3>' + App.riskBadge(f.risk) + '</div><div class="card-body">' +
+        '<div class="video-frame"><img src="' + App.img(m === 'rgb' ? f.rgb : f.img) + '" alt="' + esc(f.loc) + ' ' + (m === 'rgb' ? 'RGB' : '열화상') + ' 스냅샷(샘플)"><div class="img-caption">' + f.id + ' · ' + esc(f.loc) + ' · ' + f.time + '</div></div>' +
+        '<div class="d-flex ai-c gap-2 mt-3"><span class="text-secondary" style="flex:1">' + esc(f.type) + ' · ' + DB.EV_STATE[f.state] + '</span><a class="btn" href="#/events/' + f.id + '">' + icon('eye') + '이벤트 보기</a></div></div></div>' : '') +
+      '</div></div>';
+    b += '<div class="row">' + s.robots.map(function (x) {
+      return '<div class="col-4"><div class="card' + (x.id === r.id ? ' card-selected' : '') + '" data-testid="video-tile"><div class="card-header"><h3 class="card-title">' + x.id + ' ' + x.name + '</h3>' + App.robotState(x) + '</div><div class="card-body">' + videoFrame(x.id, m) +
+        '<div class="d-flex gap-2 mt-3"><button type="button" class="btn" style="flex:1" data-vid-robot="' + x.id + '" aria-pressed="' + (x.id === r.id) + '">' + icon('maximize') + '크게 보기</button><a class="btn" style="flex:1" href="#/control?robot=' + x.id + '">' + icon('steering') + '원격 제어</a></div></div></div></div>';
+    }).join('') + '</div></div>';
+    return wrap('video', h + b);
+  }
+  function videoMount(el) {
+    el.addEventListener('click', function (e) {
+      var md = e.target.closest('[data-vid-mode]'); if (md) { vidUi.mode = md.getAttribute('data-vid-mode'); App.rerender(); var n = document.querySelector('[data-vid-mode="' + vidUi.mode + '"]'); if (n) n.focus(); return; }
+      var rb = e.target.closest('[data-vid-robot]'); if (rb) { vidUi.robot = rb.getAttribute('data-vid-robot'); homeUi.cam.robot = vidUi.robot; App.rerender(); window.scrollTo(0, 0); var n2 = document.querySelector('.pick-item[data-vid-robot="' + vidUi.robot + '"]'); if (n2) n2.focus({ preventScroll: true }); }
+    });
+  }
+
+  /* =========================================================== 구역 (메뉴 '구역' — 층별 구역·위험구역·커버리지) */
+  var ZONES = [
+    { id: 'row-A', floor: '2F', name: '서버실 A열', kind: '서버 랙 열', rect: { x: 516, y: 138, w: 562, h: 62 }, cov: 96, robots: ['R-01'], route: '경로 A', ev: /랙 A-/, at: /A열/ },
+    { id: 'row-B', floor: '2F', name: '서버실 B열', kind: '서버 랙 열', rect: { x: 516, y: 258, w: 562, h: 62 }, cov: 92, robots: ['R-01'], route: '경로 A', ev: /랙 B-/, at: /B열/ },
+    { id: 'row-C', floor: '2F', name: '서버실 C열', kind: '서버 랙 열', rect: { x: 516, y: 378, w: 562, h: 62 }, cov: 88, robots: ['R-02'], route: '경로 B', ev: /랙 C-/, at: /C열/ },
+    { id: 'row-D', floor: '2F', name: '서버실 D열', kind: '서버 랙 열', rect: { x: 516, y: 498, w: 562, h: 62 }, cov: 81, robots: ['R-02'], route: '경로 B', ev: /랙 D-/, at: /D열/ },
+    { id: 'z-gate', zone: 'z-gate', floor: '2F', name: '출입구 C 전실', kind: '출입구', cov: 74, robots: ['R-03'], route: '경로 D', ev: /출입구 C/, at: /출입구/ },
+    { id: 'z-ups', zone: 'z-ups', floor: '2F', name: 'UPS 전기실(고전압)', kind: '전기 설비', cov: 0, robots: [], route: '없음(사각지대)', ev: /UPS 전기실/, at: /UPS 전기실/ },
+    { id: 'z-wait', zone: 'z-wait', floor: '2F', name: '로봇 대기 구역', kind: '로봇 대기', cov: 100, robots: ['R-03'], route: '대기', ev: null, at: /대기 구역/ },
+    { id: 'z-power', zone: 'z-power', floor: '1F', name: '전력실', kind: '전기 설비', cov: 64, robots: ['R-04', 'R-06'], route: '경로 C', ev: /UPS-|전력실/, at: /전력실/ },
+    { id: 'z-battery', zone: 'z-battery', floor: '1F', name: '배터리실', kind: '배터리', cov: 52, robots: ['R-04', 'R-05'], route: '경로 C', ev: /배터리실/, at: /배터리실/ },
+    { id: 'z-crac', zone: 'z-crac', floor: '1F', name: '항온항습기 구역', kind: '공조 설비', cov: 70, robots: ['R-05'], route: '경로 C', ev: /CRAC|항온항습/, at: /CRAC|항온항습/ },
+    { id: 'z-charge', zone: 'z-charge', floor: '1F', name: '충전 스테이션', kind: '충전', cov: 100, robots: ['R-04'], route: '충전', ev: null, at: /충전 스테이션/ }
+  ];
+  var zoneUi = { floor: '', sel: 'row-B' };
+  function zoneInfo(z) {
+    var s = S(), fz = z.zone ? s.floor.zones.filter(function (x) { return x.id === z.zone; })[0] : null;
+    var type = fz ? fz.type : 'normal';
+    var evs = z.ev ? s.events.filter(function (e) { return e.floor === z.floor && z.ev.test(e.loc); }) : [];
+    var open = evs.filter(function (e) { return e.state !== 'resolved'; });
+    var here = s.robots.filter(function (r) { return r.floor === z.floor && z.at.test(r.loc); });
+    var rect = fz ? { x: fz.x, y: fz.y, w: fz.w, h: fz.h } : z.rect;
+    return { type: type, label: { normal: '일반', hazard: '위험구역', restricted: '진입 제한' }[type], evs: evs, open: open, here: here, rect: rect, cov: type === 'restricted' ? null : z.cov };
+  }
+  function zoneTypeBadge(t) {
+    return t === 'restricted' ? '<span class="badge bg-danger-lt">' + icon('ban') + '진입 제한</span>' : t === 'hazard' ? '<span class="badge bg-orange-lt">' + icon('alert') + '위험구역</span>' : '<span class="badge bg-gray-lt">' + icon('square') + '일반</span>';
+  }
+  function zonesScreen() {
+    var s = S();
+    var list = ZONES.filter(function (z) { return !zoneUi.floor || z.floor === zoneUi.floor; });
+    if (!list.some(function (z) { return z.id === zoneUi.sel; })) zoneUi.sel = list[0].id;
+    var z = ZONES.filter(function (x) { return x.id === zoneUi.sel; })[0], zi = zoneInfo(z);
+    var nHaz = 0, nRes = 0; ZONES.forEach(function (x) { var t = zoneInfo(x).type; if (t === 'hazard') nHaz++; if (t === 'restricted') nRes++; });
+    var h = App.pageHeader({ pretitle: '판교 제1센터 · 구역 ' + ZONES.length + '곳 · 위험구역 ' + nHaz + ' · 진입 제한 ' + nRes, title: '구역 현황',
+      actions: '<a class="btn" href="#/floor">' + icon('map') + '평면도 열기</a>' + (me().admin ? '<a class="btn btn-primary" href="admin.html#/floor-editor">' + icon('vector') + '구역 편집</a>' : '') });
+    var tabs = '<div class="nav-tabs" role="tablist" aria-label="층 선택">' + [['', '전체'], ['2F', '2F 전산실'], ['1F', '1F 전력·배터리실']].map(function (t) { return '<button type="button" class="tab" role="tab" data-zfloor="' + t[0] + '" aria-selected="' + (zoneUi.floor === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    var b = '<div class="page-body"><div class="row">' +
+      '<div class="col-4"><div class="card" data-testid="zone-list"><div class="card-header"><h3 class="card-title">구역 목록</h3><span class="text-muted">' + list.length + '곳</span></div>' +
+      '<div style="padding:0 20px">' + tabs + '</div><div class="pick-list" role="group" aria-label="구역 선택">' +
+      list.map(function (x) {
+        var i = zoneInfo(x);
+        return '<button type="button" class="pick-item" data-zone-pick="' + x.id + '" data-testid="zone-item" aria-pressed="' + (x.id === z.id) + '"><span class="pi-main"><b>' + x.floor + ' ' + esc(x.name) + '</b><span class="pi-sub">' + esc(x.kind) + ' · 커버리지 ' + (i.cov === null ? '경로 제외' : i.cov + '%') + (i.open.length ? ' · 미조치 ' + i.open.length + '건' : '') + '</span></span>' + zoneTypeBadge(i.type) + '</button>';
+      }).join('') + '</div></div></div>' +
+      '<div class="col-8"><div class="card" data-testid="zone-detail"><div class="card-header"><h3 class="card-title">' + z.floor + ' ' + esc(z.name) + '</h3>' + zoneTypeBadge(zi.type) + '</div>' +
+      '<div class="card-body zone-detail"><div class="zd-map">' + Floor.svg({ floor: z.floor, layers: { hazard: true, route: true }, mini: true, highlight: zi.rect }) +
+      '<ul class="minimap-legend"><li><span class="ml-ring" style="border-color:#066FD1;border-radius:3px"></span>선택 구역</li><li><span class="ml-line" style="border-color:#D33637;border-top-style:solid"></span>위험구역·진입 제한</li></ul></div>' +
+      '<div><dl class="dl"><dt>층</dt><dd>' + (z.floor === '2F' ? '2F 전산실' : '1F 전력·배터리실') + '</dd><dt>구역 유형</dt><dd>' + esc(z.kind) + '</dd>' +
+      '<dt>진입 상태</dt><dd data-testid="zone-state">' + (zi.type === 'restricted' ? '진입 제한 — 로봇 경로에서 제외' : zi.type === 'hazard' ? '위험구역 — 감속 순찰·관제 확인' : '일반 순찰') + '</dd>' +
+      '<dt>순찰 커버리지</dt><dd>' + (zi.cov === null ? '경로 제외' : '<div class="d-flex ai-c gap-2"><span class="tnum" style="width:40px">' + zi.cov + '%</span><div class="progress" style="flex:1"><div class="progress-bar' + (zi.cov < 60 ? ' bg-danger-solid' : '') + '" style="width:' + zi.cov + '%"></div></div></div>') + '</dd>' +
+      '<dt>순찰 경로</dt><dd>' + esc(z.route) + '</dd>' +
+      '<dt>담당 로봇</dt><dd>' + (z.robots.length ? z.robots.map(function (id) { return '<a class="link-btn" href="#/control?robot=' + id + '">' + id + '</a>'; }).join(' ') : '<span class="text-muted">없음</span>') + '</dd>' +
+      '<dt>지금 있는 로봇</dt><dd>' + (zi.here.length ? zi.here.map(function (r) { return r.id + ' ' + DB.ROBOT_STATE[r.state].label; }).join(', ') : '<span class="text-muted">없음</span>') + '</dd></dl>' +
+      (me().admin ? '<p class="text-secondary mt-2">위험구역·진입 제한은 관리자 평면도 편집에서 저장한 값입니다.</p>' : '') + '</div></div></div>' +
+      '<div class="card mt-3"><div class="card-header"><h3 class="card-title">이 구역 최근 이벤트</h3><span class="text-muted">' + zi.evs.length + '건</span></div>' +
+      (zi.evs.length ? '<div class="table-responsive"><table class="table"><thead><tr><th>번호</th><th>유형</th><th>위험등급</th><th>상태</th><th>시각</th><th><span class="sr-only">동작</span></th></tr></thead><tbody>' +
+        zi.evs.map(function (e) { return '<tr><td class="nowrap text-muted">' + e.id + '</td><td class="nowrap">' + esc(e.type) + '</td><td>' + App.riskBadge(e.risk) + '</td><td>' + App.evState(e) + '</td><td class="tnum text-muted">' + e.time + '</td><td class="td-act"><a class="link-btn" href="#/events/' + e.id + '">상세</a></td></tr>'; }).join('') + '</tbody></table></div>'
+        : '<div class="card-body text-muted">오늘 이 구역에서 발생한 이벤트가 없습니다.</div>') + '</div>' +
+      '<div class="d-flex gap-2 mt-3"><button type="button" class="btn" data-zone-floor="' + z.floor + '">' + icon('map') + '평면도에서 보기</button></div>' +
+      '</div></div></div>';
+    return wrap('zones', h + b);
+  }
+  function zonesMount(el) {
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-zfloor]'); if (t) { zoneUi.floor = t.getAttribute('data-zfloor'); App.rerender(); var n = document.querySelector('[data-zfloor="' + zoneUi.floor + '"]'); if (n) n.focus(); return; }
+      var p = e.target.closest('[data-zone-pick]'); if (p) { zoneUi.sel = p.getAttribute('data-zone-pick'); App.rerender(); var n2 = document.querySelector('[data-zone-pick="' + zoneUi.sel + '"]'); if (n2) n2.focus({ preventScroll: true }); if (innerWidth < 992) { var dt = document.querySelector('[data-testid=zone-detail]'); if (dt) dt.scrollIntoView({ block: 'start' }); } return; }
+      var fl = e.target.closest('[data-zone-floor]'); if (fl) { floorUi.floor = fl.getAttribute('data-zone-floor'); floorUi.layers.hazard = true; floorUi.layers.coverage = true; App.go('#/floor'); }
+    });
+  }
+
+  /* =========================================================== 알림 (메뉴 '알림' — 헤더 종 드롭다운의 전체 목록) */
+  var alUi = { kind: '', st: '' };
+  var SEC_TYPES = /비인가|도어|침입|출입/;
+  function alertList() {
+    var s = S(); if (!s.alertRead) s.alertRead = {};
+    var list = s.events.map(function (e) {
+      var sec = SEC_TYPES.test(e.type);
+      return { key: 'ev-' + e.id, kind: sec ? 'security' : 'facility', kindLabel: sec ? '보안' : '시설', ic: e.icon, title: e.type + ' · ' + e.loc, sub: e.id + ' · ' + e.detector, risk: e.risk, open: e.state !== 'resolved', stLabel: DB.EV_STATE[e.state], time: e.state === 'resolved' && e.resolvedNow ? (e.resolvedAt || e.time) : e.time, href: '#/events/' + e.id, act: '이벤트 상세', defRead: e.state === 'resolved' && !e.resolvedNow };
+    });
+    s.robots.forEach(function (r) {
+      if (r.state === 'offline') list.push({ key: 'rb-' + r.id + '-comm', kind: 'comm', kindLabel: '통신 장애', ic: 'wifi', title: r.id + ' 통신 장애', sub: r.loc + ' · 마지막 수신 ' + r.lastSeen, risk: 'high', open: true, stLabel: '미조치', time: '14:41', href: '#/control?robot=' + r.id, act: '원격 제어' });
+      else if (r.state === 'error') list.push({ key: 'rb-' + r.id + '-err', kind: 'robot', kindLabel: '로봇 이상', ic: 'robot', title: r.id + ' ' + r.warn, sub: r.loc + ' · 장치 경고', risk: 'caution', open: true, stLabel: '미조치', time: '14:12', href: '#/control?robot=' + r.id, act: '원격 제어' });
+      if (r.battery < 30 && r.state !== 'offline') list.push({ key: 'rb-' + r.id + '-batt', kind: 'robot', kindLabel: '로봇 이상', ic: 'battery', title: r.id + ' 배터리 ' + r.battery + '%', sub: r.loc + ' · 30% 미만' + (r.state === 'charging' ? ' · 충전 중' : ''), risk: 'info', open: r.state !== 'charging', stLabel: r.state === 'charging' ? '충전 중' : '미조치', time: '14:05', href: '#/control?robot=' + r.id, act: '원격 제어' });
+    });
+    list.forEach(function (a) { a.read = s.alertRead[a.key] != null ? !!s.alertRead[a.key] : !!a.defRead; });
+    list.sort(function (a, b) { return (b.open - a.open) || (a.time < b.time ? 1 : -1); });
+    return list;
+  }
+  function alertsScreen() {
+    var all = alertList();
+    var nOpen = all.filter(function (a) { return a.open; }).length, nUnread = all.filter(function (a) { return !a.read; }).length;
+    var list = all.filter(function (a) { return (!alUi.kind || a.kind === alUi.kind) && (!alUi.st || (alUi.st === 'open' ? a.open : alUi.st === 'done' ? !a.open : !a.read)); });
+    var h = App.pageHeader({ pretitle: '실시간 경고 · 미조치 ' + nOpen + '건 · 읽지 않음 ' + nUnread + '건', title: '알림 센터',
+      actions: '<button type="button" class="btn" id="al-readall" data-testid="alerts-read-all"' + (nUnread ? '' : ' disabled') + '>' + icon('check') + '모두 읽음 표시</button>' });
+    var tabs = '<div class="nav-tabs" role="tablist" aria-label="알림 유형">' + [['', '전체'], ['security', '보안'], ['facility', '시설'], ['robot', '로봇 이상'], ['comm', '통신 장애']].map(function (t) {
+      var n = t[0] ? all.filter(function (a) { return a.kind === t[0]; }).length : all.length;
+      return '<button type="button" class="tab" role="tab" data-al-kind="' + t[0] + '" aria-selected="' + (alUi.kind === t[0]) + '">' + t[1] + ' <span class="text-muted tnum">' + n + '</span></button>'; }).join('') + '</div>';
+    var colMap = { critical: ['var(--danger-lt)', 'var(--danger)'], high: ['var(--orange-lt)', 'var(--orange)'], caution: ['var(--warning-lt)', 'var(--warning)'], info: ['var(--info-lt, var(--gray-lt))', 'var(--info)'] };
+    var b = '<div class="page-body"><div class="row"><div class="col-8"><div class="card" data-testid="alerts-list"><div class="card-header" style="flex-wrap:wrap"><h3 class="card-title" style="margin-right:auto">알림 목록</h3>' +
+      '<label class="sr-only" for="al-st">처리 상태</label><select class="form-select" id="al-st" style="width:150px">' + [['', '상태 전체'], ['open', '미조치'], ['done', '조치 완료'], ['unread', '읽지 않음']].map(function (o) { return '<option value="' + o[0] + '"' + (alUi.st === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div style="padding:0 20px">' + tabs + '</div>' +
+      (list.length ? '<ul class="alert-rows">' + list.map(function (a) {
+        var c = colMap[a.risk] || colMap.info;
+        return '<li class="' + (a.read ? '' : 'unread') + '" data-testid="alert-row" data-key="' + a.key + '"><span class="avatar" style="background:' + c[0] + ';color:' + c[1] + '">' + icon(a.ic, 'icon-sm') + '</span>' +
+          '<span class="ar-main"><span class="ar-title">' + (a.read ? '' : '<span class="ar-dot" aria-hidden="true"></span><span class="sr-only">읽지 않음 </span>') + esc(a.title) + '</span><span class="ar-sub">' + esc(a.sub) + '</span>' +
+          '<span class="ar-tags"><span class="badge bg-gray-lt">' + a.kindLabel + '</span>' + App.riskBadge(a.risk) + '<span class="badge ' + (a.open ? 'bg-danger-lt' : 'bg-success-lt') + '">' + (a.open ? '미조치' : a.stLabel === '충전 중' ? '충전 중' : '조치 완료') + '</span>' + (a.read ? '' : '<span class="badge bg-primary-lt">새 알림</span>') + '</span></span>' +
+          '<span class="ar-side"><span class="text-secondary tnum">' + a.time + '</span><span class="d-flex gap-2"><a class="btn btn-sm" href="' + a.href + '" data-al-open="' + a.key + '">' + a.act + '</a>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-al-read="' + a.key + '" aria-label="' + esc(a.title) + (a.read ? ' 읽지 않음으로 표시' : ' 읽음으로 표시') + '">' + (a.read ? '안 읽음' : '읽음') + '</button></span></span></li>';
+      }).join('') + '</ul>' : '<div class="empty"><div class="empty-icon">' + icon('bell') + '</div><div class="empty-title">조건에 맞는 알림이 없습니다</div><p>유형이나 상태를 바꿔 보세요.</p><button type="button" class="btn" id="al-clear">' + icon('refresh') + '필터 초기화</button></div>') +
+      '</div></div>';
+    var cnt = function (k) { return all.filter(function (a) { return a.kind === k; }).length; };
+    var cntOpen = function (k) { return all.filter(function (a) { return a.kind === k && a.open; }).length; };
+    var st = S().settings.alerts;
+    b += '<div class="col-4 col-stack"><div class="card"><div class="card-header"><h3 class="card-title">유형별 알림</h3><span class="text-muted">오늘</span></div><div class="card-body"><div class="bar-list">' +
+      [['security', '보안'], ['facility', '시설'], ['robot', '로봇 이상'], ['comm', '통신 장애']].map(function (k) { var n = cnt(k[0]); return '<div class="bar-row"><div class="bar-fill"><i style="width:' + Math.round(n / all.length * 100) + '%"></i><span>' + k[1] + ' · 미조치 ' + cntOpen(k[0]) + '</span></div><b>' + n + '건</b></div>'; }).join('') + '</div></div></div>' +
+      '<div class="card"><div class="card-header"><h3 class="card-title">알림 받는 방식</h3></div><div class="card-body"><div class="table-responsive"><table class="table"><thead><tr><th>위험등급</th><th>화면</th><th>소리</th><th>문자</th></tr></thead><tbody>' +
+      ['critical', 'high', 'caution', 'info'].map(function (k) { return '<tr><td>' + App.riskBadge(k) + '</td>' + st[k].map(function (v) { return '<td>' + (v ? icon('check', 'icon-sm') + '<span class="sr-only">켜짐</span>' : '<span class="text-muted">끔</span>') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+      (me().admin ? '<a class="btn btn-block mt-3" href="admin.html#/settings">' + icon('adjust') + '알림 정책 바꾸기</a>' : '<p class="text-secondary mt-2">알림 정책은 관리자가 바꿉니다.</p>') + '</div></div></div></div></div>';
+    return wrap('alerts', h + b);
+  }
+  function alertsMount(el) {
+    var s = S();
+    el.querySelector('#al-st').addEventListener('change', function () { alUi.st = this.value; App.rerender(); var n = document.getElementById('al-st'); if (n) n.focus(); });
+    el.addEventListener('click', function (e) {
+      var k = e.target.closest('[data-al-kind]'); if (k) { alUi.kind = k.getAttribute('data-al-kind'); App.rerender(); var n = document.querySelector('[data-al-kind="' + alUi.kind + '"]'); if (n) n.focus(); return; }
+      var rd = e.target.closest('[data-al-read]'); if (rd) { var key = rd.getAttribute('data-al-read'); var cur = alertList().filter(function (a) { return a.key === key; })[0]; s.alertRead[key] = cur && cur.read ? 0 : 1; DB.save(); App.rerender(); var n2 = document.querySelector('[data-al-read="' + key + '"]'); if (n2) n2.focus(); return; }
+      var op = e.target.closest('[data-al-open]'); if (op) { s.alertRead[op.getAttribute('data-al-open')] = 1; DB.save(); return; }
+      if (e.target.closest('#al-readall')) { alertList().forEach(function (a) { s.alertRead[a.key] = 1; }); DB.save(); App.toast('모두 읽음 표시', '미조치 알림은 조치 후 사라집니다'); App.rerender(); return; }
+      if (e.target.closest('#al-clear')) { alUi = { kind: '', st: '' }; App.rerender(); }
+    });
+  }
+
   /* =========================================================== 실시간 의사 갱신(선택 기능 — 미조치 수·이벤트 상태는 바꾸지 않음) */
   var ago = 2;
   setInterval(function () {
@@ -672,14 +840,18 @@
   App.start({
     home: '#/', homePath: '/',
     nav: [
-      { id: 'home', label: '관제 홈', icon: 'home', href: '#/' }, { id: 'floor', label: '평면도', icon: 'map', href: '#/floor' }, { id: 'control', label: '원격 제어', icon: 'steering', href: '#/control' },
-      { id: 'patrol', label: '순찰 관리', icon: 'route', href: '#/patrol' }, { id: 'events', label: '이벤트', icon: 'alert', href: '#/events' }, { id: 'safety', label: '안전 관리', icon: 'shield', href: '#/safety' },
+      { id: 'home', label: '관제 현황', icon: 'home', href: '#/' }, { id: 'video', label: '영상 관제', icon: 'video', href: '#/video' }, { id: 'floor', label: '평면도', icon: 'map', href: '#/floor' }, { id: 'zones', label: '구역', icon: 'layoutGrid', href: '#/zones' },
+      { id: 'control', label: '원격 제어', icon: 'steering', href: '#/control' }, { id: 'patrol', label: '순찰 관리', icon: 'route', href: '#/patrol' }, { id: 'events', label: '이벤트', icon: 'alert', href: '#/events' }, { id: 'alerts', label: '알림', icon: 'bell', href: '#/alerts' },
+      { id: 'safety', label: '안전 관리', icon: 'shield', href: '#/safety' },
       { id: 'quote', label: '견적', icon: 'calc', href: '#/quote' }, { id: 'reports', label: '보고서', icon: 'file', href: '#/reports' }, { id: 'analytics', label: '운영 분석', icon: 'chart', href: '#/analytics' }
     ],
     navEnd: function (u) { return u.admin ? '<a class="nav-link" href="admin.html#/users" data-testid="admin-link">' + icon('settings') + '관리자</a>' : ''; },
-    footer: [['관제 홈', '#/'], ['관리자', 'admin.html#/users'], ['평면도 데이터 구조', 'admin.html#/floor-editor']],
+    footer: [['관제 현황', '#/'], ['관리자', 'admin.html#/users'], ['평면도 데이터 구조', 'admin.html#/floor-editor']],
     routes: [
-      { re: /^\/$/, nav: 'home', render: home, mount: homeMount, title: '실시간 관제' },
+      { re: /^\/$/, nav: 'home', render: home, mount: homeMount, title: '관제 현황' },
+      { re: /^\/video$/, nav: 'video', render: video, mount: videoMount, title: '영상 관제' },
+      { re: /^\/zones$/, nav: 'zones', render: zonesScreen, mount: zonesMount, title: '구역 현황' },
+      { re: /^\/alerts$/, nav: 'alerts', render: alertsScreen, mount: alertsMount, title: '알림 센터' },
       { re: /^\/floor$/, nav: 'floor', render: floorScreen, mount: floorMount, title: '평면도 관제' },
       { re: /^\/control$/, nav: 'control', render: control, mount: controlMount, title: '원격 제어' },
       { re: /^\/patrol$/, nav: 'patrol', render: patrol, mount: patrolMount, title: '순찰 일정' },

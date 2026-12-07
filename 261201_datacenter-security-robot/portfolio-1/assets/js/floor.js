@@ -168,6 +168,7 @@
     if (o.layers.coverage) parts.push(layerCoverage(o.floor));
     parts.push(racks(o.floor, data.extraRacks, e14 && e14.state !== 'resolved' ? hot : null));
     if (o.layers.route) parts.push(layerRoute(o.floor, data));
+    if (o.highlight) { var hl = o.highlight; parts.push('<rect x="' + (hl.x - 6) + '" y="' + (hl.y - 6) + '" width="' + (hl.w + 12) + '" height="' + (hl.h + 12) + '" rx="8" fill="rgba(6,111,209,.10)" stroke="#066FD1" stroke-width="6"/>'); }
     if (!o.editor) { parts.push(eventPins(o.floor, s.events, focusEv ? focusEv.id : null)); parts.push(dispatchPath(o.floor)); }
     if (!o.editor || o.showRobots) parts.push(robots(o.floor, s.robots, !o.editor && !o.mini, o.selectedRobot));
     // 방위·축척 (축소 평면도에서는 생략)

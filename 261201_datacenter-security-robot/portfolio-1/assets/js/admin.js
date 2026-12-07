@@ -1,4 +1,4 @@
-/* 관리자 화면 admin.html — 메뉴 7개. 원본: users / tables / datatables / logs / map-fullsize / settings */
+/* 관리자 화면 admin.html — 메뉴 9개. 원본: users / tables / datatables / logs / map-fullsize / settings */
 (function (root) {
   'use strict';
   var DB = root.DB, App = root.App, icon = root.icon, Floor = root.Floor, esc = App.esc;
@@ -45,23 +45,23 @@
             var sites = [].slice.call(m.querySelectorAll('input[name=site]:checked')).map(function (i) { return i.value; });
             if (!sites.length) { m.querySelector('#perm-err').textContent = '사이트를 하나 이상 고르세요'; return false; }
             u.role = m.querySelector('input[name=role]:checked').value; u.admin = u.role === 'admin' || u.role === 'lead'; u.sites = sites;
-            DB.save(); App.toast('권한 저장됨', u.name + ' · ' + ROLE[u.role][0] + ' · 사이트 ' + sites.length + '곳'); userGrid(g);
+            DB.save(); audit('권한 변경', '역할 ' + ROLE[u.role][0] + ' · 사이트 ' + sites.length + '곳', u.name); App.toast('권한 저장됨', u.name + ' · ' + ROLE[u.role][0] + ' · 사이트 ' + sites.length + '곳'); userGrid(g);
           } });
         return;
       }
       var sp = e.target.closest('[data-suspend]');
       if (sp && !sp.disabled) {
         var u2 = S().users.filter(function (x) { return x.id === sp.getAttribute('data-suspend'); })[0];
-        App.confirm(u2.name + ' 사용 중지', u2.name + '(' + esc(u2.title) + ') 계정의 로그인을 막습니다. 기록은 남고 언제든 다시 사용할 수 있습니다.', '사용 중지', function () { u2.active = false; DB.save(); App.toast('사용 중지됨', u2.name); userGrid(g); }, 'btn-danger');
+        App.confirm(u2.name + ' 사용 중지', u2.name + '(' + esc(u2.title) + ') 계정의 로그인을 막습니다. 기록은 남고 언제든 다시 사용할 수 있습니다.', '사용 중지', function () { u2.active = false; DB.save(); audit('권한 변경', '계정 사용 중지', u2.name); App.toast('사용 중지됨', u2.name); userGrid(g); }, 'btn-danger');
         return;
       }
       var ac = e.target.closest('[data-activate]');
-      if (ac) { var u3 = S().users.filter(function (x) { return x.id === ac.getAttribute('data-activate'); })[0]; u3.active = true; DB.save(); App.toast('다시 사용', u3.name); userGrid(g); return; }
+      if (ac) { var u3 = S().users.filter(function (x) { return x.id === ac.getAttribute('data-activate'); })[0]; u3.active = true; DB.save(); audit('권한 변경', '계정 다시 사용', u3.name); App.toast('다시 사용', u3.name); userGrid(g); return; }
       if (e.target.closest('#u-new')) {
         App.modal({ title: '새 사용자', okText: '추가', body: '<div class="mb-field"><label class="form-label" for="nu-name">이름</label><input class="form-control" id="nu-name"><div class="invalid-feedback" id="nu-err"></div></div><div class="mb-field"><label class="form-label" for="nu-title">직무</label><input class="form-control" id="nu-title" value="관제 운영자"></div>' +
           '<div class="mb-field"><label class="form-label" for="nu-role">역할</label><select class="form-select" id="nu-role">' + Object.keys(ROLE).map(function (k) { return '<option value="' + k + '"' + (k === 'operator' ? ' selected' : '') + '>' + ROLE[k][0] + '</option>'; }).join('') + '</select></div>',
           onOk: function (m) { var n = m.querySelector('#nu-name').value.trim(); if (!n) { m.querySelector('#nu-name').classList.add('is-invalid'); m.querySelector('#nu-err').textContent = '이름을 입력하세요'; return false; }
-            var r = m.querySelector('#nu-role').value; S().users.push({ id: 'u' + (S().users.length + 1) + Date.now() % 1000, name: n, title: m.querySelector('#nu-title').value.trim() || '관제 운영자', role: r, admin: r === 'admin' || r === 'lead', avatar: '', sites: ['pg1'], active: true }); DB.save(); App.toast('사용자 추가됨', n); App.rerender(); } });
+            var r = m.querySelector('#nu-role').value; S().users.push({ id: 'u' + (S().users.length + 1) + Date.now() % 1000, name: n, title: m.querySelector('#nu-title').value.trim() || '관제 운영자', role: r, admin: r === 'admin' || r === 'lead', avatar: '', sites: ['pg1'], active: true }); DB.save(); audit('권한 변경', '사용자 추가 — ' + ROLE[r][0], n); App.toast('사용자 추가됨', n); App.rerender(); } });
       }
     });
   }
@@ -117,11 +117,7 @@
     el.addEventListener('click', function (e) {
       var t = e.target.closest('[data-dev-tab]'); if (t) { devUi.tab = t.getAttribute('data-dev-tab'); App.rerender(); var n = document.querySelector('[data-dev-tab="' + devUi.tab + '"]'); if (n) n.focus(); return; }
       var so = e.target.closest('[data-dsort]'); if (so) { var k = so.getAttribute('data-dsort'); if (devUi.sort === k) devUi.dir *= -1; else { devUi.sort = k; devUi.dir = 1; } App.rerender(); return; }
-      if (e.target.closest('#mt-new')) {
-        App.modal({ title: '점검 기록', okText: '저장', body: '<div class="form-row"><div class="mb-field"><label class="form-label" for="mt-robot">로봇</label><select class="form-select" id="mt-robot">' + S().robots.map(function (r) { return '<option>' + r.id + '</option>'; }).join('') + '</select></div><div class="mb-field"><label class="form-label" for="mt-kind">구분</label><select class="form-select" id="mt-kind"><option>정기 점검</option><option>부품 교체</option><option>배터리 점검</option><option>센서 보정</option></select></div></div>' +
-          '<div class="mb-field"><label class="form-label" for="mt-text">내용</label><input class="form-control" id="mt-text" placeholder="예: 라이다 재보정 완료"><div class="invalid-feedback" id="mt-err"></div></div>',
-          onOk: function (m) { var tx = m.querySelector('#mt-text').value.trim(); if (!tx) { m.querySelector('#mt-err').textContent = '내용을 입력하세요'; return false; } S().maintenance.unshift({ d: '2026-12-06', robot: m.querySelector('#mt-robot').value, kind: m.querySelector('#mt-kind').value, text: tx, by: me().name }); DB.save(); App.toast('점검 기록 저장됨', tx); App.rerender(); } });
-      }
+      if (e.target.closest('#mt-new')) { maintModal(''); }
     });
   }
 
@@ -255,7 +251,7 @@
         if (edUi.tool === 'rack') d.extraRacks.push({ floor: edUi.floor, x: x, y: y }); else d.checkpoints.push({ id: 'cp' + (d.checkpoints.length + 1), floor: edUi.floor, x: x, y: y });
         DB.save(); App.toast(edUi.tool === 'rack' ? '랙 추가(초안)' : '체크포인트 추가(초안)', edUi.floor + ' · (' + x + ', ' + y + ')'); App.rerender(); return;
       }
-      if (e.target.closest('#ed-save')) { s.floor = JSON.parse(JSON.stringify(d)); DB.save(); App.toast('평면도 저장됨', '관제 화면 평면도에 반영됩니다'); App.rerender(); return; }
+      if (e.target.closest('#ed-save')) { s.floor = JSON.parse(JSON.stringify(d)); DB.save(); audit('평면도 저장', '평면도 게시(구역 ' + d.zones.length + ' · 체크포인트 ' + d.checkpoints.length + ')', '판교 제1센터 평면도'); App.toast('평면도 저장됨', '관제 화면 평면도에 반영됩니다'); App.rerender(); return; }
       if (e.target.closest('#ed-revert')) { s.floorDraft = JSON.parse(JSON.stringify(s.floor)); DB.save(); App.rerender(); return; }
       if (e.target.closest('#ed-bg-clear')) { d.background = ''; DB.save(); App.rerender(); return; }
       if (e.target.closest('#ed-json')) {
@@ -311,7 +307,136 @@
       if (e.target.closest('#st-cancel')) { App.rerender(); App.toast('변경 취소', '저장된 값으로 되돌렸습니다'); return; }
       if (e.target.closest('#st-save')) {
         if (!(draft.tCaution < draft.tHigh && draft.tHigh < draft.tCritical)) { var er = el.querySelector('#st-err'); if (er) er.textContent = '주의 < 높음 < 긴급 순서로 입력하세요'; return; }
-        S().settings = draft; DB.save(); App.toast('설정 저장됨', PANES.filter(function (x) { return x[0] === setUi.pane; })[0][1]); App.rerender();
+        S().settings = draft; DB.save(); audit('설정 변경', PANES.filter(function (x) { return x[0] === setUi.pane; })[0][1] + ' 저장', '시스템 설정'); App.toast('설정 저장됨', PANES.filter(function (x) { return x[0] === setUi.pane; })[0][1]); App.rerender();
+      }
+    });
+  }
+
+  /* =========================================================== 운영 감사 기록 도움 함수 (운영 로그 화면이 읽음) */
+  function audit(kind, action, target) {
+    var s = S(); if (!s.audit) s.audit = [];
+    s.audit.unshift({ d: '2026-12-06', t: DB.nowS(), who: me().name, kind: kind, action: action, target: target, ip: me().id === 'doyun' ? '10.20.3.14' : '10.20.3.22', result: '성공' });
+    DB.save();
+  }
+
+  /* =========================================================== 점검·유지보수 (메뉴 '점검·유지보수' — 로봇·센서의 유지보수 탭을 전용 화면으로) */
+  var LAST_FALLBACK = { 'R-01': '2026-11-14', 'R-02': '2026-11-28', 'R-03': '2026-10-30', 'R-04': '2026-11-20', 'R-05': '2026-12-03', 'R-06': '2026-10-21' };
+  var TODAY = '2026-12-06', CYCLE = 30;
+  function addDays(d, n) { var x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + DB.pad(x.getMonth() + 1) + '-' + DB.pad(x.getDate()); }
+  function dayDiff(a, b) { return Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000); }
+  function maintPlan() {
+    var s = S();
+    return s.robots.map(function (r) {
+      var recs = s.maintenance.filter(function (m) { return m.robot === r.id; }).map(function (m) { return m.d; }).sort();
+      var last = recs.length ? recs[recs.length - 1] : LAST_FALLBACK[r.id];
+      if (LAST_FALLBACK[r.id] > last) last = LAST_FALLBACK[r.id];
+      var next = addDays(last, CYCLE), dd = dayDiff(next, TODAY);
+      var issue = r.warn ? r.warn : '';
+      var st = dd < 0 ? 'late' : dd <= 7 ? 'soon' : 'ok';
+      if (issue && st === 'ok') st = 'issue';
+      return { r: r, last: last, next: issue && st === 'issue' ? '2026-12-08' : next, dd: issue && st === 'issue' ? 2 : dd, st: st, issue: issue };
+    });
+  }
+  function maintBadge(p) {
+    return p.st === 'late' ? '<span class="badge bg-danger-lt">' + icon('alertCircle') + '지연 ' + (-p.dd) + '일</span>' : p.st === 'issue' ? '<span class="badge bg-orange-lt">' + icon('tool') + '조치 필요</span>' : p.st === 'soon' ? '<span class="badge bg-warning-lt">' + icon('clock') + 'D-' + p.dd + '</span>' : '<span class="badge bg-info-lt">' + icon('calendar') + 'D-' + p.dd + '</span>';
+  }
+  function maintModal(robotId) {
+    App.modal({ title: '점검 기록 추가', okText: '저장', body: '<div class="form-row"><div class="mb-field"><label class="form-label" for="mt-robot">로봇</label><select class="form-select" id="mt-robot">' + S().robots.map(function (r) { return '<option' + (r.id === robotId ? ' selected' : '') + '>' + r.id + '</option>'; }).join('') + '</select></div><div class="mb-field"><label class="form-label" for="mt-kind">구분</label><select class="form-select" id="mt-kind"><option>정기 점검</option><option>부품 교체</option><option>배터리 점검</option><option>센서 보정</option></select></div></div>' +
+      '<div class="mb-field"><label class="form-label" for="mt-text">내용</label><input class="form-control" id="mt-text" placeholder="예: 라이다 재보정 완료"><div class="invalid-feedback" id="mt-err"></div></div>',
+      onOk: function (m) { var tx = m.querySelector('#mt-text').value.trim(); if (!tx) { m.querySelector('#mt-err').textContent = '내용을 입력하세요'; return false; } var rb = m.querySelector('#mt-robot').value; S().maintenance.unshift({ d: TODAY, robot: rb, kind: m.querySelector('#mt-kind').value, text: tx, by: me().name }); DB.save(); audit('설정 변경', '점검 기록 추가 — ' + tx, rb); App.toast('점검 기록 저장됨', rb + ' · ' + tx); App.rerender(); } });
+  }
+  var mtUi = { robot: '' };
+  function maintenance() {
+    var s = S(), plan = maintPlan();
+    var late = plan.filter(function (p) { return p.st === 'late'; }).length, soon = plan.filter(function (p) { return p.st === 'soon' || p.st === 'issue'; }).length;
+    var h = App.pageHeader({ pretitle: '관리자 · 로봇 ' + s.robots.length + '대 · 점검 주기 ' + CYCLE + '일 · 지연 ' + late + '대', title: '점검·유지보수',
+      actions: '<a class="btn" href="#/devices">' + icon('robot') + '로봇 등록 보기</a><button type="button" class="btn btn-primary" id="mt-add" data-testid="maint-add">' + icon('plus') + '점검 기록 추가</button>' });
+    var sched = plan.slice().sort(function (a, b) { return a.next < b.next ? -1 : 1; });
+    var b = '<div class="page-body"><div class="row">' +
+      '<div class="col-8"><div class="card" data-testid="maint-next"><div class="card-header"><div style="margin-right:auto"><h3 class="card-title">로봇별 다음 점검일</h3><div class="card-desc">마지막 점검일 + ' + CYCLE + '일 · 장치 경고가 있으면 먼저 조치</div></div><span class="text-muted">지연 ' + late + ' · 7일 이내 ' + soon + '</span></div>' +
+      '<div class="table-responsive"><table class="table" data-testid="maint-plan-table"><thead><tr><th>로봇</th><th>상태</th><th>마지막 점검</th><th>다음 점검</th><th>일정</th><th>장치 경고</th><th><span class="sr-only">동작</span></th></tr></thead><tbody>' +
+      plan.map(function (p) { return '<tr><td class="fw-500 nowrap">' + p.r.id + ' <span class="text-muted">' + p.r.name + '</span></td><td>' + App.robotState(p.r) + '</td><td class="tnum nowrap">' + p.last + '</td><td class="tnum nowrap fw-500">' + p.next + '</td><td>' + maintBadge(p) + '</td><td>' + (p.issue ? esc(p.issue) : '<span class="text-muted">없음</span>') + '</td><td class="td-act"><button type="button" class="link-btn" data-mt-robot="' + p.r.id + '">기록 추가</button></td></tr>'; }).join('') +
+      '</tbody></table></div></div></div>' +
+      '<div class="col-4"><div class="card"><div class="card-header"><h3 class="card-title">점검 일정</h3><span class="text-muted">2026년 12월</span></div><div class="card-body"><ul class="timeline">' +
+      sched.map(function (p) { return '<li><span class="tl-time">' + p.next.slice(5).replace('-', '/') + ' · ' + (p.st === 'late' ? '지연' : p.st === 'issue' ? '조치 예정' : '정기 점검') + '</span><span class="tl-text">' + p.r.id + ' ' + p.r.name + (p.issue ? ' — ' + esc(p.issue) : '') + ' · 담당 정민수</span></li>'; }).join('') +
+      '</ul><p class="text-secondary">일정 알림은 담당자 문자로 보냅니다(협의 후 연동).</p></div></div></div></div>';
+    var recs = s.maintenance.filter(function (m) { return !mtUi.robot || m.robot === mtUi.robot; });
+    b += '<div class="row"><div class="col-12"><div class="card" data-testid="maint-records"><div class="card-header"><h3 class="card-title" style="margin-right:auto">점검 기록</h3>' +
+      '<label class="sr-only" for="mt-filter">로봇</label><select class="form-select" id="mt-filter" style="width:150px"><option value="">로봇 전체</option>' + s.robots.map(function (r) { return '<option value="' + r.id + '"' + (mtUi.robot === r.id ? ' selected' : '') + '>' + r.id + '</option>'; }).join('') + '</select></div>' +
+      (recs.length ? '<div class="table-responsive"><table class="table" data-testid="maint-table"><thead><tr><th>일자</th><th>로봇</th><th>구분</th><th>내용</th><th>담당</th></tr></thead><tbody>' +
+        recs.map(function (m) { return '<tr><td class="tnum nowrap">' + m.d + '</td><td class="fw-500">' + m.robot + '</td><td><span class="badge bg-info-lt">' + esc(m.kind) + '</span></td><td>' + esc(m.text) + '</td><td class="nowrap">' + esc(m.by) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+        : '<div class="empty"><div class="empty-icon">' + icon('clipboardCheck') + '</div><div class="empty-title">이 로봇의 점검 기록이 없습니다</div><p>[기록 추가]로 첫 기록을 남기세요.</p><button type="button" class="btn" id="mt-clear">' + icon('refresh') + '필터 초기화</button></div>') +
+      '</div></div></div></div>';
+    return wrap('maintenance', h + b);
+  }
+  function maintenanceMount(el) {
+    el.querySelector('#mt-filter').addEventListener('change', function () { mtUi.robot = this.value; App.rerender(); var n = document.getElementById('mt-filter'); if (n) n.focus(); });
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('#mt-add')) { maintModal(''); return; }
+      var r = e.target.closest('[data-mt-robot]'); if (r) { maintModal(r.getAttribute('data-mt-robot')); return; }
+      if (e.target.closest('#mt-clear')) { mtUi.robot = ''; App.rerender(); }
+    });
+  }
+
+  /* =========================================================== 운영 로그 (메뉴 '운영 로그' — 사용자·권한·명령·설정 감사 기록, 이벤트 로그와 별개) */
+  var auUi = { q: '', period: '7d', kind: '' };
+  var AU_KIND = { '로그인': 'bg-gray-lt', '권한 변경': 'bg-orange-lt', '원격 제어': 'bg-primary-lt', '설정 변경': 'bg-info-lt', '평면도 저장': 'bg-success-lt', '보고서': 'bg-warning-lt' };
+  var AU_IP = { '김도윤': '10.20.3.14', '이서연': '10.20.3.22', '박지훈': '10.20.3.31', '최유나': '10.20.1.5', '한지민': '10.20.3.27' };
+  function auditRows() {
+    var s = S(), rows = (s.audit || []).slice();
+    s.commands.forEach(function (c) { rows.push({ d: '2026-12-06', t: c.t, who: c.by, kind: '원격 제어', action: c.text, target: c.robot, ip: AU_IP[c.by] || '10.20.3.40', result: c.status === 'done' || !c.status ? '성공' : c.status }); });
+    s.reports.forEach(function (r) { (r.log || []).forEach(function (l) { var m = l.match(/^(\d\d-\d\d) (\d\d:\d\d) (.+)$/); if (m) rows.push({ d: '2026-' + m[1], t: m[2] + ':00', who: (m[3].match(/(김도윤|이서연|최유나|박지훈)$/) || [0, r.author])[1], kind: '보고서', action: '보고서 ' + m[3].replace(/ (김도윤|이서연|최유나|박지훈)$/, ''), target: r.id + ' ' + r.kind, ip: '', result: '성공' }); }); });
+    [['2026-12-06', '08:58:12', '김도윤', '로그인', '로그인(비밀번호)', '관제 화면', '10.20.3.14', '성공'], ['2026-12-06', '08:40:03', '이서연', '로그인', '로그인(비밀번호)', '관제 화면', '10.20.3.22', '성공'],
+      ['2026-12-06', '08:37:51', '알 수 없음', '로그인', '로그인 실패(비밀번호 오류 3회)', 'admin@korvix.example', '172.16.4.9', '차단'], ['2026-12-05', '17:10:20', '최유나', '권한 변경', '역할 변경 관제 운영자 → 관제 책임자', '김도윤', '10.20.1.5', '성공'],
+      ['2026-12-05', '16:44:02', '최유나', '권한 변경', '사이트 접근 추가 — 가산 제2센터', '한지민', '10.20.1.5', '성공'], ['2026-12-04', '15:30:41', '최유나', '평면도 저장', '1F 배터리실 위험구역 지정', '판교 제1센터 평면도', '10.20.1.5', '성공'],
+      ['2026-12-03', '10:12:00', '최유나', '설정 변경', '위험등급 기준 — 열 이상 높음 45℃', '시스템 설정', '10.20.1.5', '성공'], ['2026-12-02', '09:05:33', '최유나', '설정 변경', '세션 만료 30분', '보안·접속', '10.20.1.5', '성공'],
+      ['2026-11-28', '11:20:15', '김도윤', '권한 변경', '사용자 추가 — 윤하은(열람)', '윤하은', '10.20.3.14', '성공']].forEach(function (r) { rows.push({ d: r[0], t: r[1], who: r[2], kind: r[3], action: r[4], target: r[5], ip: r[6], result: r[7] }); });
+    rows.forEach(function (r) { if (!r.ip) r.ip = AU_IP[r.who] || '10.20.3.40'; });
+    rows.sort(function (a, b) { var x = a.d + a.t, y = b.d + b.t; return x < y ? 1 : -1; });
+    return rows;
+  }
+  function filteredAudit() {
+    var q = auUi.q.trim().toLowerCase(), from = { today: '2026-12-06', '7d': '2026-11-30', '30d': '2026-11-06' }[auUi.period];
+    return auditRows().filter(function (r) { return r.d >= from && (!auUi.kind || r.kind === auUi.kind) && (!q || (r.who + r.action + r.target + r.kind + r.ip).toLowerCase().indexOf(q) >= 0); });
+  }
+  function auditScreen() {
+    var all = auditRows(), today = all.filter(function (r) { return r.d === '2026-12-06'; });
+    var c = function (k, list) { return (list || today).filter(function (r) { return r.kind === k; }).length; };
+    var wk = all.filter(function (r) { return r.d >= '2026-11-30'; });
+    var h = App.pageHeader({ pretitle: '관리자 · 운영 감사 기록 · 보관 ' + S().settings.retention + '일', title: '운영 로그' });
+    var stat = function (label, n, sub, ic, col) { return '<div class="col-3"><div class="card"><div class="card-body au-stat"><span class="avatar-square" style="background:' + col + '">' + icon(ic) + '</span><span><span class="subheader">' + label + '</span><span class="au-n">' + n + '건</span><span class="text-secondary">' + sub + '</span></span></div></div></div>'; };
+    var b = '<div class="page-body"><div class="row" data-testid="audit-stats">' +
+      stat('오늘 로그인', c('로그인'), '실패·차단 ' + today.filter(function (r) { return r.kind === '로그인' && r.result !== '성공'; }).length + '건', 'key', 'var(--secondary-text)') +
+      stat('권한 변경 · 7일', c('권한 변경', wk), '역할·사이트 접근', 'users', 'var(--orange)') +
+      stat('원격 제어 명령 · 오늘', c('원격 제어'), '제어권 보유자만 실행', 'steering', 'var(--primary)') +
+      stat('설정·평면도 변경 · 7일', c('설정 변경', wk) + c('평면도 저장', wk), '시스템 설정 · 평면도', 'adjust', 'var(--info)') + '</div>' +
+      '<div class="row"><div class="col-12"><div class="card" data-testid="audit-table-card"><div class="card-header" style="flex-wrap:wrap"><h3 class="card-title" style="margin-right:auto">운영 감사 로그</h3><span class="text-muted" id="au-count"></span></div>' +
+      '<div class="card-body" style="padding:16px 20px;border-bottom:1px solid var(--card-border)"><div class="d-flex gap-2 ai-c" style="flex-wrap:wrap">' +
+      '<div class="input-icon" style="flex:1;min-width:220px">' + icon('search') + '<label class="sr-only" for="au-q">검색</label><input class="form-control" id="au-q" type="search" placeholder="사용자·작업·대상·IP 검색 (예: 최유나)" value="' + esc(auUi.q) + '" data-testid="audit-search"></div>' +
+      '<label class="sr-only" for="au-period">기간</label><select class="form-select" id="au-period" style="width:150px"><option value="today"' + (auUi.period === 'today' ? ' selected' : '') + '>오늘</option><option value="7d"' + (auUi.period === '7d' ? ' selected' : '') + '>최근 7일</option><option value="30d"' + (auUi.period === '30d' ? ' selected' : '') + '>최근 30일</option></select>' +
+      '<label class="sr-only" for="au-kind">유형</label><select class="form-select" id="au-kind" style="width:150px"><option value="">유형 전체</option>' + Object.keys(AU_KIND).map(function (k) { return '<option value="' + k + '"' + (auUi.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="btn btn-primary" id="au-csv" data-testid="audit-csv">' + icon('download') + 'CSV 다운로드</button></div></div>' +
+      '<div id="au-table"></div></div></div></div></div>';
+    return wrap('audit', h + b);
+  }
+  function auditTable(el, cnt) {
+    var rows = filteredAudit();
+    cnt.textContent = rows.length + '건';
+    el.innerHTML = rows.length ? '<div class="table-responsive"><table class="table" data-testid="audit-table"><thead><tr><th>시각</th><th>사용자</th><th>유형</th><th>작업</th><th>대상</th><th>접속 IP</th><th>결과</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><td class="tnum nowrap text-muted">' + r.d.slice(5) + ' ' + r.t + '</td><td class="nowrap fw-500">' + esc(r.who) + '</td><td><span class="badge ' + (AU_KIND[r.kind] || 'bg-gray-lt') + '">' + r.kind + '</span></td><td>' + esc(r.action) + '</td><td class="nowrap">' + esc(r.target) + '</td><td class="tnum nowrap text-muted">' + r.ip + '</td><td>' + (r.result === '성공' ? '<span class="text-success">성공</span>' : '<span class="text-danger fw-500">' + esc(r.result) + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : '<div class="empty"><div class="empty-icon">' + icon('search') + '</div><div class="empty-title">조건에 맞는 운영 로그가 없습니다</div><p>검색어·기간·유형을 바꿔 보세요.</p><button type="button" class="btn" id="au-clear">' + icon('refresh') + '필터 초기화</button></div>';
+  }
+  function auditMount(el) {
+    var t = el.querySelector('#au-table'), c = el.querySelector('#au-count'); auditTable(t, c);
+    el.querySelector('#au-q').addEventListener('input', function () { auUi.q = this.value; auditTable(t, c); });
+    el.querySelector('#au-period').addEventListener('change', function () { auUi.period = this.value; auditTable(t, c); });
+    el.querySelector('#au-kind').addEventListener('change', function () { auUi.kind = this.value; auditTable(t, c); });
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('#au-clear')) { auUi = { q: '', period: '7d', kind: '' }; el.querySelector('#au-q').value = ''; el.querySelector('#au-period').value = '7d'; el.querySelector('#au-kind').value = ''; auditTable(t, c); }
+      if (e.target.closest('#au-csv')) {
+        var rows = filteredAudit(), q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+        var csv = '\ufeff' + ['일자,시각,사용자,유형,작업,대상,접속 IP,결과'].concat(rows.map(function (r) { return [r.d, r.t, r.who, r.kind, r.action, r.target, r.ip, r.result].map(q).join(','); })).join('\r\n');
+        App.download('KORVIX_운영로그_20261206.csv', csv, 'text/csv;charset=utf-8'); App.toast('CSV 다운로드', '운영 로그 ' + rows.length + '건');
       }
     });
   }
@@ -320,7 +445,9 @@
     home: '#/users', homePath: '/users', adminOnly: true,
     nav: [
       { id: 'users', label: '사용자·권한', icon: 'users', href: '#/users' }, { id: 'sites', label: '고객사·사이트', icon: 'building', href: '#/sites' }, { id: 'devices', label: '로봇·센서', icon: 'robot', href: '#/devices' },
-      { id: 'integrations', label: '외부 연동', icon: 'plug', href: '#/integrations' }, { id: 'logs', label: '이벤트 로그', icon: 'listSearch', href: '#/logs' }, { id: 'floor-editor', label: '평면도 편집', icon: 'vector', href: '#/floor-editor' },
+      { id: 'maintenance', label: '점검·유지보수', icon: 'clipboardCheck', href: '#/maintenance' },
+      { id: 'integrations', label: '외부 연동', icon: 'plug', href: '#/integrations' }, { id: 'logs', label: '이벤트 로그', icon: 'listSearch', href: '#/logs' }, { id: 'audit', label: '운영 로그', icon: 'history', href: '#/audit' },
+      { id: 'floor-editor', label: '평면도 편집', icon: 'vector', href: '#/floor-editor' },
       { id: 'settings', label: '시스템 설정', icon: 'adjust', href: '#/settings' }
     ],
     navEnd: function () { return '<a class="nav-link" href="index.html#/" data-testid="operator-link">' + icon('desktop') + '관제 화면</a>'; },
@@ -331,6 +458,8 @@
       { re: /^\/devices$/, nav: 'devices', render: devices, mount: devicesMount, title: '로봇과 센서' },
       { re: /^\/integrations$/, nav: 'integrations', render: integrations, mount: integrationsMount, title: '외부 시스템 연동' },
       { re: /^\/logs$/, nav: 'logs', render: logs, mount: logsMount, title: '이벤트 로그 조회' },
+      { re: /^\/maintenance$/, nav: 'maintenance', render: maintenance, mount: maintenanceMount, title: '점검·유지보수' },
+      { re: /^\/audit$/, nav: 'audit', render: auditScreen, mount: auditMount, title: '운영 로그' },
       { re: /^\/floor-editor$/, nav: 'floor-editor', render: floorEditor, mount: floorEditorMount, title: '평면도 편집' },
       { re: /^\/settings$/, nav: 'settings', render: settings, mount: settingsMount, title: '시스템 설정' }
     ]
