@@ -122,8 +122,8 @@
     var listHtml = list.map(function (a) {
       return '<div class="list-group-item"><div class="row align-items-center"><div class="col-auto"><span class="avatar bg-' + (a.color === 'secondary' ? 'secondary' : a.color) + '-lt">' + icon(a.icon) + '</span></div>' +
         '<div class="col text-truncate"><div class="text-body text-truncate"><strong>' + esc(a.title) + '</strong> — ' + esc(a.body) + '</div><div class="text-secondary">' + esc(a.site) + ' · ' + esc(a.time) + '</div></div>' +
-        '<div class="col-auto"><a href="' + a.link + '" class="btn btn-ghost-secondary btn-44" aria-label="' + esc(a.title) + ' 관련 화면 열기">' + icon('chevron-right') + '</a></div>' +
-        '<div class="col-auto">' + (a.unread ? '<span class="unread-dot" aria-label="읽지 않음"></span>' : '<span class="read-slot"></span>') + '</div></div></div>';
+        '<div class="col-auto"><button type="button" class="btn btn-ghost-secondary btn-44" data-alert-detail="' + a.id + '" data-testid="alert-detail-btn" aria-label="' + esc(a.title) + ' 상세 보기">' + icon('chevron-right') + '</button></div>' +
+        '<div class="col-auto" data-unread-slot="' + a.id + '">' + (a.unread ? '<span class="unread-dot" aria-label="읽지 않음"></span>' : '<span class="read-slot"></span>') + '</div></div></div>';
     }).join('');
     var pct = Math.min(100, w.wind / 20 * 100), lim = w.limit / 20 * 100;
     var body = '<div class="row row-cards">' +
@@ -158,6 +158,37 @@
       }
     };
   };
+  /* 알림 상세 창: 열면 읽음 처리(목록 점·상단 종 배지 갱신) */
+  V.alertDetail = function (id) {
+    var a = api.getAlert(id); if (!a) return;
+    var w = api.getWeather();
+    var rid = (a.title.match(/SR-0\d/) || a.body.match(/SR-0\d/) || [])[0];
+    var r = rid ? api.getRobot(rid) : null;
+    var TYPE = { weather: '기상', robot: '로봇 이상', comm: '통신' };
+    var obs;
+    if (a.type === 'weather') obs = '풍속 ' + w.wind + ' m/s · 돌풍 ' + w.gust + ' m/s (임계 ' + w.limit + ' / ' + w.gustLimit + ' m/s) · 강수 ' + w.rain + 'mm · ' + w.updated + ' 관측';
+    else if (r) obs = api.STATUS[r.status].label + ' · 배터리 ' + (r.battery == null ? '—' : r.battery + '%') + ' · 모터 ' + (r.motorTemp == null ? '—' : r.motorTemp + '℃') + ' · ' + r.location;
+    else obs = a.body;
+    var robots = r ? [r] : api.getRobots().filter(function (x) { var b = api.getBuilding(x.building); return b && b.name === a.site; });
+    var here = location.hash;
+    var links = [];
+    if (r) { links.push(['#/robots/' + r.id, 'robot', r.id + ' 로봇 관제']); links.push(['#/control/' + r.id, 'hand-finger', r.id + ' 원격 제어']); }
+    else { links.push(['#/live', 'video', '실시간 관제']); if (robots[0]) links.push(['#/robots/' + robots[0].id, 'robot', robots[0].id + ' 로봇 관제']); }
+    links.push(['#/safety', 'shield-check', '안전·알림']);
+    links = links.filter(function (l) { return l[0] !== here; });
+    var wasUnread = a.unread;
+    api.markAlertRead(id);
+    document.querySelectorAll('[data-unread-slot="' + id + '"]').forEach(function (n) { n.innerHTML = '<span class="read-slot"></span>'; });
+    if (APP.refreshHeader) APP.refreshHeader();
+    ui.modal({
+      title: a.title, status: a.color === 'secondary' ? 'secondary' : a.color,
+      body: '<div data-testid="alert-detail"><p class="mb-3">' + esc(a.body) + '</p><dl class="row mb-0">' +
+        [['구분', TYPE[a.type] || a.type], ['관측값', esc(obs)], ['시각', esc(a.time) + ' (2026-12-07)'], ['현장', esc(a.site)], ['관련 로봇', robots.length ? robots.map(function (x) { return x.id; }).join(', ') : '없음'], ['상태', wasUnread ? '읽음으로 표시함' : '읽음']]
+          .map(function (x) { return '<dt class="col-4 fw-normal text-secondary">' + x[0] + '</dt><dd class="col-8">' + x[1] + '</dd>'; }).join('') + '</dl></div>',
+      footer: '<button type="button" class="btn me-auto" data-close>닫기</button>' + links.map(function (l, i) { return '<a href="' + l[0] + '" class="btn' + (i === 0 ? ' btn-primary' : '') + '">' + icon(l[1]) + esc(l[2]) + '</a>'; }).join('')
+    });
+  };
+
   function openCheckModal() {
     var items = api.CHECK_ITEMS.map(function (t, i) {
       return '<div class="d-flex align-items-center check-line" data-line="' + i + '"><label class="check44"><input type="checkbox" class="check44-input" data-testid="check-item" id="chk-' + i + '"><span class="check44-box" aria-hidden="true"></span></label><label for="chk-' + i + '" class="check-row-label flex-fill">' + esc(t) + '</label></div>';
@@ -201,7 +232,7 @@
       '<div class="table-responsive"><table class="table card-table table-vcenter text-nowrap datatable"><thead><tr><th>번호</th><th>제목</th><th>현장</th><th>발행일</th><th>작성자</th><th>쪽수</th><th>상태</th><th class="w-1"><span class="visually-hidden">내려받기</span></th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) {
         return '<tr data-testid="report-row" data-report="' + r.id + '"' + (r.isNew ? ' class="table-active"' : '') + '><td class="text-secondary">' + r.id + '</td><td class="fw-medium">' + esc(r.title) + '</td><td class="text-secondary">' + esc(r.site) + '</td><td class="text-secondary">' + r.date + '</td><td class="text-secondary">' + esc(r.author) + '</td><td class="text-secondary">' + r.pages + '쪽</td><td><span class="badge bg-green-lt">' + icon('check', 'icon-sm') + ' ' + r.status + '</span></td>' +
-          '<td>' + (r.id === 'R-1207-01' ? '<a class="btn btn-sm-44" href="assets/docs/R-1207-01.pdf" download="WALLNOVA_보고서_R-1207-01.pdf">' + icon('download') + 'PDF</a>' : '<button type="button" class="btn btn-ghost-secondary btn-sm-44" data-later>' + icon('eye') + '보기</button>') + '</td></tr>';
+          '<td>' + (r.id === 'R-1207-01' ? '<a class="btn btn-sm-44" href="assets/docs/R-1207-01.pdf" download="WALLNOVA_보고서_R-1207-01.pdf">' + icon('download') + 'PDF</a>' : '<button type="button" class="btn btn-ghost-secondary btn-sm-44" data-view-report="' + r.id + '" aria-label="' + r.id + ' 보기">' + icon('eye') + '보기</button>') + '</td></tr>';
       }).join('') : '<tr><td colspan="8" class="text-secondary text-center py-4">조건에 맞는 기록이 없습니다</td></tr>') +
       '</tbody></table></div></div></div></div>';
     return {
@@ -209,7 +240,20 @@
       actions: '<a href="#/reports/new" class="btn btn-primary" data-testid="report-new">' + icon('file-report') + '보고서 작성</a>',
       body: body,
       mount: function (el) {
-        el.addEventListener('click', function (e) { var k = e.target.closest('[data-kind]'); if (k) { reportUI.kind = k.dataset.kind; APP.render(); } });
+        el.addEventListener('click', function (e) {
+          var k = e.target.closest('[data-kind]'); if (k) { reportUI.kind = k.dataset.kind; APP.render(); return; }
+          var v = e.target.closest('[data-view-report]'); if (!v) return;
+          var r = all.filter(function (x) { return x.id === v.dataset.viewReport; })[0];
+          var tp = api.getSettings().template;
+          var sec = { done: [['작업 범위', esc(r.site) + ' 외벽 청소 구역 전체'], ['완료 면적', '입면 구역 합계 기준'], ['투입 로봇', '배차 기록 기준'], ['중단 이력', '없음']], risk: [['평가 대상', esc(r.site) + ' 작업 구간'], ['주요 위험', '강풍 · 추락물 · 돌출 구조물'], ['조치', '하부 통제구역 · 풍속 임계 10 m/s · 수동작업 구역 지정']], safety: [['점검 기간', r.date + ' 기준 주간'], ['점검 항목', api.CHECK_ITEMS.join(', ')], ['특이사항', '없음']] }[r.kind];
+          ui.modal({
+            title: r.id + ' · ' + r.title, size: 'lg',
+            body: '<div class="report-preview" data-testid="report-preview"><div class="text-secondary small mb-3">' + esc(tp.header) + '</div><h3 class="mb-1">' + esc(r.title) + '</h3><div class="text-secondary mb-3">' + esc(r.site) + ' · 발행 ' + r.date + ' · 작성 ' + esc(r.author) + ' · ' + r.pages + '쪽</div>' +
+              '<table class="table table-transparent mb-3"><tbody>' + sec.map(function (x) { return '<tr><td class="w-25 fw-medium">' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</tbody></table>' +
+              '<div class="row g-2">' + [tp.sign1, tp.sign2, tp.sign3].map(function (sg) { return '<div class="col-4"><div class="sign-box">' + esc(sg) + '</div></div>'; }).join('') + '</div></div>',
+            footer: '<button type="button" class="btn me-auto" data-close>닫기</button><span class="text-secondary small">발행본 ' + r.pages + '쪽 · 보관됨</span>'
+          });
+        });
       }
     };
   };
@@ -261,7 +305,7 @@
         '<div class="text-center mb-4"><a href="#/login" class="navbar-brand navbar-brand-autodark brand-link" aria-label="WALLNOVA 관제">' + APP.brand() + '</a></div>' +
         '<div class="card card-md login-card" data-testid="login-card"><div class="card-body"><h2 class="h2 text-center mb-4" data-testid="page-title">계정에 로그인</h2>' +
         '<form autocomplete="off" novalidate data-login><div class="mb-3"><label class="form-label" for="login-id">아이디</label><input type="text" class="form-control" id="login-id" value="seoyeon.kim" placeholder="아이디"><div class="field-error" data-err="id"></div></div>' +
-        '<div class="mb-2"><label class="form-label" for="login-pw">비밀번호<span class="form-label-description"><button type="button" class="btn-link-plain btn-text-44 text-secondary" data-later>비밀번호 찾기</button></span></label>' +
+        '<div class="mb-2"><label class="form-label" for="login-pw">비밀번호<span class="form-label-description"><button type="button" class="btn-link-plain btn-text-44 text-secondary" data-pw-find>비밀번호 찾기</button></span></label>' +
         '<div class="input-group input-group-flat"><input type="password" class="form-control" id="login-pw" value="demo-0000" placeholder="비밀번호" autocomplete="off"><span class="input-group-text p-0"><button type="button" class="btn-link-plain btn-44 text-secondary" data-pw-toggle aria-label="비밀번호 보기" aria-pressed="false">' + icon('eye') + '</button></span></div><div class="field-error" data-err="pw"></div></div>' +
         '<div class="mb-2 d-flex align-items-center"><label class="check44 ms-0"><input type="checkbox" class="check44-input" id="login-keep" checked><span class="check44-box" aria-hidden="true"></span></label><label for="login-keep" class="check-row-label ps-1">이 기기에서 로그인 유지</label></div>' +
         '<div class="form-footer"><button type="submit" class="btn btn-primary w-100" data-testid="login-submit">로그인</button></div></form>' +
@@ -281,6 +325,19 @@
         f.querySelector('[data-err=pw]').textContent = okPw ? '' : '비밀번호를 입력해 주세요';
         if (!okId || !okPw) { (okId ? pw : id).focus(); return; }
         api.login(id.value.trim()); location.hash = '#/dashboard';
+      });
+      el.querySelector('[data-pw-find]').addEventListener('click', function () {
+        ui.modal({
+          title: '비밀번호 찾기', status: 'primary', size: 'sm',
+          body: '<p class="text-secondary">아이디를 입력하면 등록된 메일로 재설정 링크를 보냅니다.</p><label class="form-label" for="pf-id">아이디</label><input class="form-control" id="pf-id" value="' + esc(el.querySelector('#login-id').value) + '"><div class="field-error" data-err="pf"></div>',
+          footer: '<button type="button" class="btn me-auto" data-close>취소</button><button type="button" class="btn btn-primary" data-ok data-testid="pw-find-send">' + icon('send') + '링크 보내기</button>',
+          onMount: function (m) {
+            m.querySelector('[data-ok]').addEventListener('click', function () {
+              var v = ui.require(m, '#pf-id', 'pf', '아이디를 입력해 주세요'); if (!v) { m.querySelector('#pf-id').focus(); return; }
+              ui.closeModal(); ui.toast(v.slice(0, 2) + '***@wallnova.example 로 재설정 링크를 보냈습니다');
+            });
+          }
+        });
       });
       el.querySelector('[data-pw-toggle]').addEventListener('click', function (e) {
         var b = e.currentTarget, pw = el.querySelector('#login-pw'), show = pw.type === 'password';

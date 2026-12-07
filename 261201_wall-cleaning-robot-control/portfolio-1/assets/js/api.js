@@ -29,9 +29,9 @@
     { id: 'nuri', name: '누리파크 오피스', addr: '인천 송도', floors: 15, area: 3960, customer: '누리리츠', faces: ['서측', '동측'], img: 'facade-nuri-west' }
   ];
   var CUSTOMERS = [
-    { name: '한빛자산운용', contact: '오세진 시설팀장', building: '한빛타워', projects: 3 },
-    { name: '세움건설', contact: '한지민 관리소장', building: '세움센터', projects: 2 },
-    { name: '누리리츠', contact: '강도윤 자산관리 매니저', building: '누리파크 오피스', projects: 2 }
+    { name: '한빛자산운용', contact: '오세진 시설팀장', building: '한빛타워', projects: 3, email: 'facility@hanbit-am.example', phone: '02-0000-3101' },
+    { name: '세움건설', contact: '한지민 관리소장', building: '세움센터', projects: 2, email: 'office@seum-cnc.example', phone: '031-000-3102' },
+    { name: '누리리츠', contact: '강도윤 자산관리 매니저', building: '누리파크 오피스', projects: 2, email: 'asset@nuri-reits.example', phone: '032-000-3103' }
   ];
 
   var ROBOTS = [
@@ -50,6 +50,23 @@
     stopped: { label: '정지', color: 'yellow', shape: 'square' },
     error: { label: '오류', color: 'red', shape: 'triangle' },
     offline: { label: '오프라인', color: 'secondary', shape: 'dashed' }
+  };
+
+  /* 현장별 풍속(m/s) — 실시간 관제 타일의 기상 경고 */
+  var SITE_WIND = { hanbit: 12.4, seum: 6.8, nuri: 4.9 };
+
+  /* 시스템 설정 기본값 */
+  var SETTINGS = { company: '월노바', biz: '000-00-00000', tz: '서울(UTC+9)', contactEmail: 'ops@wallnova.example', wind: 10, gust: 14, battery: 20, motorTemp: 75, interval: 1, lease: 10, proto: 'MQTT', singleControl: true,
+    template: { header: '월노바 WALLNOVA 관제실 · 외벽청소 작업 보고', sign1: '작성', sign2: '검토(안전관리자)', sign3: '확인(고객)' } };
+
+  /* 역할별 인원(사용자·권한·관리 현황 공통) */
+  var ROLE_COUNTS = [['관제 운영자', 6], ['안전관리자', 3], ['현장 반장', 4], ['관리자', 2], ['조회 전용', 5]];
+
+  /* 대시보드 기간별 KPI */
+  var KPI_RANGE = {
+    '7': { label: '최근 7일', area: 6840, areaPct: 76, areaTrend: ['12%', true], hours: 41.5, hoursTrend: ['6%', true], hoursSeries: [4, 6, 5, 7, 6, 8, 5.5], alerts: 9, alertsTrend: ['-3', true], alertSeries: [2, 1, 0, 2, 1, 0, 3, 1, 2, 0, 1, 1, 0, 2, 3, 1, 0, 1, 2, 1], comm: 99.2, commTrend: ['0.4%', true], commSeries: [98, 99, 100, 97, 99, 100, 99, 98, 100, 99, 96, 100, 99, 99, 100, 98, 99, 100, 99, 97, 99, 98, 100, 99] },
+    '30': { label: '최근 30일', area: 27450, areaPct: 82, areaTrend: ['9%', true], hours: 176, hoursTrend: ['4%', true], hoursSeries: [5, 6, 4, 7, 6, 5, 7, 8, 6, 5, 7, 6, 4, 6, 7, 8, 5, 6, 7, 6, 5, 4, 6, 7, 6, 8, 7, 5, 6, 5.5], alerts: 38, alertsTrend: ['+5', false], alertSeries: [1, 2, 1, 3, 2, 1, 0, 2, 1, 1, 3, 2, 1, 0, 1, 2, 2, 1, 3, 1, 0, 2, 1, 1, 2, 1, 0, 1, 2, 1], comm: 98.9, commTrend: ['-0.2%', false], commSeries: [99, 98, 97, 99, 100, 98, 99, 99, 97, 98, 100, 99, 98, 99, 97, 99, 100, 98, 99, 99, 98, 96, 99, 100, 99, 98, 99, 99, 98, 99] },
+    '90': { label: '최근 3개월', area: 79300, areaPct: 71, areaTrend: ['18%', true], hours: 512, hoursTrend: ['11%', true], hoursSeries: [30, 34, 38, 36, 41, 39, 44, 42, 40, 45, 43, 41.5], alerts: 121, alertsTrend: ['-14', true], alertSeries: [14, 12, 11, 13, 10, 9, 11, 8, 9, 10, 7, 9], comm: 98.6, commTrend: ['1.1%', true], commSeries: [97, 97, 98, 98, 99, 98, 99, 99, 98, 99, 99, 99] }
   };
 
   var WEATHER = { place: '서울 중구', wind: 12.4, gust: 15.1, rain: 0, temp: 3, humidity: 41, limit: 10, gustLimit: 14, updated: '14:37' };
@@ -153,7 +170,7 @@
     ['2026-12-07 08:12:09', 'DEBUG', 'auth', 'login user=김서연 role=operator']
   ];
 
-  var SCHEDULE = [
+  var SCHEDULE_SEED = [
     { d: 1, label: 'SR-03 한빛타워 동측', kind: 'blue', span: 1 },
     { d: 2, label: '세움센터 남측 시작', kind: 'azure', span: 1 },
     { d: 3, label: 'SR-01 세움센터 남측', kind: 'azure', span: 3 },
@@ -166,6 +183,8 @@
     { d: 21, label: '세움센터 북측 사전 점검', kind: 'azure', span: 2 },
     { d: 28, label: '정기 장비 점검(전체)', kind: 'red', span: 1 }
   ];
+
+  var SCHEDULE = SCHEDULE_SEED.map(function (e) { e.y = 2026; e.m = 11; return e; });
 
   var PHOTOS = [
     { img: 'site-p01-overview', cap: '12/6 · 한빛타워 · 작업 전' },
@@ -219,7 +238,14 @@
     projects: load('projects', PROJECTS),
     cmdlog: load('cmdlog', CMDLOG),
     session: load('session', { user: '김서연', role: '관제 운영자', loggedIn: true }),
-    alertsRead: load('alertsRead', {})
+    alertsRead: load('alertsRead', {}),
+    schedule: load('schedule', SCHEDULE),
+    photos: load('photos', PHOTOS),
+    users: load('users', USERS),
+    buildings: load('buildings', BUILDINGS),
+    customers: load('customers', CUSTOMERS),
+    settings: load('settings', SETTINGS),
+    kpiRange: load('kpiRange', {})
   };
 
   var listeners = [];
@@ -228,7 +254,8 @@
   function delay(ms, v) { return new Promise(function (ok) { setTimeout(function () { ok(v); }, ms); }); }
   function nowHMS() { var d = new Date(); return [d.getHours(), d.getMinutes(), d.getSeconds()].map(function (n) { return String(n).padStart(2, '0'); }).join(':'); }
 
-  var CMD_LABEL = { PAUSE: '일시정지', RESUME: '재개', STOP: '작업 종료', ESTOP: '비상정지', TAKE: '제어권 받기', RELEASE: '제어권 반납' };
+  var CMD_LABEL = { PAUSE: '일시정지', RESUME: '재개', STOP: '작업 종료', ESTOP: '비상정지', TAKE: '제어권 받기', RELEASE: '제어권 반납', CLEAR_REQ: '오류 해제 요청' };
+  function nowHM() { var d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   var CMD_RESULT_STATUS = { PAUSE: 'paused', RESUME: 'cleaning', STOP: 'stopped', ESTOP: 'stopped' };
 
   var api = {
@@ -260,6 +287,24 @@
         return { ok: true, latency: 0.8, status: r.status };
       });
     },
+    requestErrorClear: function (id, note) {
+      var r = api.getRobot(id); if (!r) return Promise.reject(new Error('없는 로봇'));
+      return delay(500).then(function () {
+        r.clearReq = { t: nowHM(), by: state.session.user, note: note || '', state: '접수' };
+        save('robots', state.robots);
+        state.cmdlog.unshift({ t: nowHMS(), robot: id, cmd: 'CLEAR_REQ', label: '오류 해제 요청', result: '접수', latency: 0.5, user: state.session.user });
+        state.cmdlog = state.cmdlog.slice(0, 30); save('cmdlog', state.cmdlog); emit();
+        return r;
+      });
+    },
+    getSiteWind: function (buildingId) { return SITE_WIND[buildingId]; },
+    addRobot: function (p) {
+      var n = state.robots.length + 1, id = 'SR-' + String(n).padStart(2, '0');
+      while (api.getRobot(id)) { n++; id = 'SR-' + String(n).padStart(2, '0'); }
+      var b = api.getBuilding(p.building) || BUILDINGS[0];
+      var item = { id: id, model: p.model || 'WN-200', building: b.id, site: b.name + ' 거치대', status: 'idle', battery: 100, motorTemp: 22, progress: 0, location: '거치대 대기', controller: null, cam: 'cam-sr03-front', fw: p.fw || '2.4.1', img: 'robot-wn200', isNew: true };
+      state.robots.push(item); save('robots', state.robots); emit(); return delay(200, item);
+    },
     reconnect: function (id) { return delay(1500).then(function () { throw new Error('통신 장애 — 현장 확인 필요'); }); },
     _log: function (robot, cmd, result, latency) {
       state.cmdlog.unshift({ t: nowHMS(), robot: robot, cmd: cmd, label: CMD_LABEL[cmd] || cmd, result: result, latency: latency, user: state.session.user });
@@ -281,6 +326,8 @@
     // 안전
     getWeather: function () { return WEATHER; },
     getAlerts: function () { return ALERTS.map(function (a) { var c = clone(a); if (state.alertsRead[a.id]) c.unread = false; return c; }); },
+    markAlertRead: function (id) { if (state.alertsRead[id]) return; state.alertsRead[id] = true; save('alertsRead', state.alertsRead); emit(); },
+    getAlert: function (id) { return api.getAlerts().filter(function (a) { return a.id === id; })[0] || null; },
     markAlertsRead: function () { ALERTS.forEach(function (a) { state.alertsRead[a.id] = true; }); save('alertsRead', state.alertsRead); emit(); },
     getChecks: function () { return state.checks; },
     saveCheck: function (rec) {
@@ -302,14 +349,53 @@
     getProjects: function () { return state.projects; },
     addProject: function (p) { var item = { id: 'P-' + (10 + state.projects.length), col: 'todo', name: p.name, building: p.building, period: p.period, robots: p.robots || [], progress: 0, img: null, note: '신규 등록', isNew: true }; state.projects.unshift(item); save('projects', state.projects); emit(); return delay(150, item); },
     // 그 밖의 읽기
-    getUsers: function () { return USERS; },
-    getBuildings: function () { return BUILDINGS; },
-    getBuilding: function (id) { return BUILDINGS.filter(function (b) { return b.id === id; })[0]; },
-    getCustomers: function () { return CUSTOMERS; },
+    getUsers: function () { return state.users; },
+    updateUser: function (name, patch) {
+      var u = state.users.filter(function (x) { return x.name === name; })[0]; if (!u) return Promise.reject(new Error('없는 사용자'));
+      Object.keys(patch).forEach(function (k) { u[k] = patch[k]; }); u.edited = true;
+      save('users', state.users); emit(); return delay(200, u);
+    },
+    inviteUser: function (p) {
+      if (state.users.some(function (x) { return x.email === p.email; })) return Promise.reject(new Error('이미 등록된 이메일입니다'));
+      var perm = { '관제 운영자': '관리자', '안전관리자': '안전 점검·보고서', '현장 반장': '현장 제어', '관리자': '관리자', '조회 전용': '조회' }[p.role] || '조회';
+      var u = { name: p.name, role: p.role, perm: perm, control: ['관제 운영자', '현장 반장', '관리자'].indexOf(p.role) >= 0, email: p.email, phone: '', team: p.team || '', invited: true, isNew: true };
+      state.users.push(u); save('users', state.users); emit(); return delay(250, u);
+    },
+    getRoleCounts: function (fromUsers) {
+      if (fromUsers) { var n = {}; fromUsers.forEach(function (u) { n[u.role] = (n[u.role] || 0) + 1; }); return ROLE_COUNTS.map(function (c) { return [c[0], n[c[0]] || 0]; }); }
+      var extra = {}; state.users.forEach(function (u) { if (u.invited) extra[u.role] = (extra[u.role] || 0) + 1; });
+      return ROLE_COUNTS.map(function (c) { return [c[0], c[1] + (extra[c[0]] || 0)]; });
+    },
+    getBuildings: function () { return state.buildings; },
+    getBuilding: function (id) { return state.buildings.filter(function (b) { return b.id === id; })[0]; },
+    addBuilding: function (p) {
+      var item = { id: 'b' + Date.now().toString(36), name: p.name, addr: p.addr, floors: +p.floors || 10, area: +p.area || 1000, customer: p.customer, faces: ['남측'], img: 'facade-seum-south', isNew: true };
+      state.buildings.push(item); save('buildings', state.buildings); emit(); return delay(200, item);
+    },
+    getCustomers: function () { return state.customers; },
+    addCustomer: function (p) {
+      var item = { name: p.name, contact: p.contact, building: p.building || '미지정', projects: 0, email: p.email, phone: p.phone, isNew: true };
+      state.customers.push(item); save('customers', state.customers); emit(); return delay(200, item);
+    },
     getHistory: function () { return HISTORY; },
     getAppLog: function () { return APPLOG; },
-    getSchedule: function () { return SCHEDULE; },
-    getPhotos: function () { return PHOTOS; },
+    getSchedule: function (y, m) { return state.schedule.filter(function (e) { return y == null || (e.y === y && e.m === m); }); },
+    addSchedule: function (p) {
+      var item = { y: p.y, m: p.m, d: p.d, span: Math.max(1, +p.span || 1), label: p.label, kind: p.kind || 'blue', isNew: true };
+      state.schedule.push(item); state.schedule.sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
+      save('schedule', state.schedule); emit(); return delay(200, item);
+    },
+    getPhotos: function () { return state.photos; },
+    addPhoto: function (p) {
+      var d = new Date();
+      var item = { img: p.img, cap: '12/7 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · ' + p.site + ' · ' + p.cap, isNew: true, by: state.session.user };
+      state.photos.unshift(item); save('photos', state.photos); emit(); return delay(400, item);
+    },
+    getSettings: function () { return state.settings; },
+    saveSettings: function (patch) { Object.keys(patch).forEach(function (k) { state.settings[k] = patch[k]; }); save('settings', state.settings); emit(); return delay(150, state.settings); },
+    getKpiRange: function (card) { return state.kpiRange[card] || '7'; },
+    setKpiRange: function (card, v) { state.kpiRange[card] = v; save('kpiRange', state.kpiRange); },
+    KPI_RANGE: KPI_RANGE,
     // 초기화
     resetAll: function () { ticking = false; Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PREFIX) === 0) localStorage.removeItem(k); }); }
   };

@@ -9,10 +9,13 @@
     var ic = up === null ? 'minus' : up ? 'arrow-up' : 'arrow-down';
     return '<span class="' + cls + ' d-inline-flex align-items-center lh-1"><span class="visually-hidden">' + (label || '') + '</span>' + v + icon(ic, 'ms-1 icon-2') + '</span>';
   }
+  var RANGES = [['7', '최근 7일'], ['30', '최근 30일'], ['90', '최근 3개월']];
   function rangeDropdown(id) {
-    return '<div class="dropdown"><button type="button" class="dropdown-toggle text-secondary border-0 bg-transparent p-0 btn-text-44" data-dd aria-haspopup="true" aria-expanded="false" id="' + id + '">최근 7일</button>' +
-      '<div class="dropdown-menu dropdown-menu-end"><button type="button" class="dropdown-item active" aria-current="true">최근 7일</button><button type="button" class="dropdown-item" data-later>최근 30일</button><button type="button" class="dropdown-item" data-later>최근 3개월</button></div></div>';
+    var cur = api.getKpiRange(id), curLabel = RANGES.filter(function (r) { return r[0] === cur; })[0][1];
+    return '<div class="dropdown"><button type="button" class="dropdown-toggle text-secondary border-0 bg-transparent p-0 btn-text-44" data-dd aria-haspopup="true" aria-expanded="false" id="' + id + '" data-testid="range-' + id + '">' + curLabel + '</button>' +
+      '<div class="dropdown-menu dropdown-menu-end">' + RANGES.map(function (r) { var on = r[0] === cur; return '<button type="button" class="dropdown-item' + (on ? ' active' : '') + '"' + (on ? ' aria-current="true"' : '') + ' data-range="' + id + ':' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div></div>';
   }
+  function kpiData(id) { return api.KPI_RANGE[api.getKpiRange(id)]; }
   function gauge(pct, label) {
     var r = 64, c = Math.PI * r, off = c * (1 - pct / 100);
     return '<div class="gauge" role="img" aria-label="' + esc(label) + ' ' + pct + '%"><svg viewBox="0 0 160 92" width="160" height="92" aria-hidden="true">' +
@@ -100,14 +103,14 @@
       '<div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body"><div class="subheader">전체 진행률</div><div class="d-flex align-items-baseline mb-2"><div class="h1 mb-0 me-2">3개 현장</div><div class="me-auto">' + trend('5%', true, '증가 ') + '</div></div>' +
       '<div class="d-flex justify-content-center mt-3">' + gauge(64, '전체 진행률') + '</div></div></div></div>' +
       // 2행 KPI
-      '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">청소 면적</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-area') + '</div></div>' +
-      '<div class="h1 mb-3">6,840㎡</div><div class="d-flex mb-2"><div>목표 대비</div><div class="ms-auto">' + trend('12%', true, '증가 ') + '</div></div><div class="progress progress-sm"><div class="progress-bar bg-primary" style="width:76%" role="progressbar" aria-label="목표 대비 76%"></div></div></div></div></div>' +
-      '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">작업 시간</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-time') + '</div></div>' +
-      '<div class="d-flex align-items-baseline"><div class="h1 mb-0 me-2">41.5시간</div><div class="me-auto">' + trend('6%', true, '증가 ') + '</div></div></div><div class="chart-wrap text-primary">' + ui.sparkline([4, 6, 5, 7, 6, 8, 5.5], { w: 276, h: 56, fill: true, min: 0, label: '일별 작업 시간' }) + '</div></div></div>' +
-      '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">경고 건수</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-alert') + '</div></div>' +
-      '<div class="d-flex align-items-baseline"><div class="h1 mb-3 me-2">9건</div><div class="me-auto">' + trend('-3', true, '감소 ') + '</div></div><div class="text-primary">' + ui.sparkline([2, 1, 0, 2, 1, 0, 3, 1, 2, 0, 1, 1, 0, 2, 3, 1, 0, 1, 2, 1], { w: 236, h: 40, min: 0, second: [1, 2, 1, 3, 2, 1, 2, 2, 1, 3, 2, 1, 2, 1, 2, 2, 1, 3, 2, 2], label: '일별 경고 건수(점선 지난달)' }) + '</div></div></div></div>' +
-      '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">통신 가용률</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-comm') + '</div></div>' +
-      '<div class="d-flex align-items-baseline"><div class="h1 mb-3 me-2">99.2%</div><div class="me-auto">' + trend('0.4%', true, '증가 ') + '</div></div><div class="text-primary">' + ui.bars([98, 99, 100, 97, 99, 100, 99, 98, 100, 99, 96, 100, 99, 99, 100, 98, 99, 100, 99, 97, 99, 98, 100, 99], { w: 236, h: 40, min: 94, label: '시간대별 통신 가용률(94~100%)' }) + '</div></div></div></div>' +
+      (function () { var k = kpiData('kpi-area'); return '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">청소 면적</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-area') + '</div></div>' +
+      '<div class="h1 mb-3" data-testid="kpi-area-value">' + ui.num(k.area) + '㎡</div><div class="d-flex mb-2"><div>목표 대비</div><div class="ms-auto">' + trend(k.areaTrend[0], k.areaTrend[1], k.areaTrend[1] ? '증가 ' : '감소 ') + '</div></div><div class="progress progress-sm"><div class="progress-bar bg-primary" style="width:' + k.areaPct + '%" role="progressbar" aria-label="목표 대비 ' + k.areaPct + '%"></div></div></div></div></div>'; })() +
+      (function () { var k = kpiData('kpi-time'); return '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">작업 시간</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-time') + '</div></div>' +
+      '<div class="d-flex align-items-baseline"><div class="h1 mb-0 me-2" data-testid="kpi-time-value">' + ui.num(k.hours, k.hours % 1 ? 1 : 0) + '시간</div><div class="me-auto">' + trend(k.hoursTrend[0], k.hoursTrend[1], '증가 ') + '</div></div></div><div class="chart-wrap text-primary">' + ui.sparkline(k.hoursSeries, { w: 276, h: 56, fill: true, min: 0, label: k.label + ' 작업 시간 추이' }) + '</div></div></div>'; })() +
+      (function () { var k = kpiData('kpi-alert'); return '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">경고 건수</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-alert') + '</div></div>' +
+      '<div class="d-flex align-items-baseline"><div class="h1 mb-3 me-2" data-testid="kpi-alert-value">' + ui.num(k.alerts) + '건</div><div class="me-auto">' + trend(k.alertsTrend[0], k.alertsTrend[1], k.alertsTrend[1] ? '감소 ' : '증가 ') + '</div></div><div class="text-primary">' + ui.sparkline(k.alertSeries, { w: 236, h: 40, min: 0, label: k.label + ' 경고 건수 추이' }) + '</div></div></div></div>'; })() +
+      (function () { var k = kpiData('kpi-comm'); return '<div class="col-sm-6 col-lg-3"><div class="card" data-testid="kpi-card"><div class="card-body"><div class="d-flex align-items-center"><div class="subheader">통신 가용률</div><div class="ms-auto lh-1">' + rangeDropdown('kpi-comm') + '</div></div>' +
+      '<div class="d-flex align-items-baseline"><div class="h1 mb-3 me-2" data-testid="kpi-comm-value">' + k.comm + '%</div><div class="me-auto">' + trend(k.commTrend[0], k.commTrend[1], k.commTrend[1] ? '증가 ' : '감소 ') + '</div></div><div class="text-primary">' + ui.bars(k.commSeries, { w: 236, h: 40, min: 94, label: k.label + ' 통신 가용률(94~100%)' }) + '</div></div></div></div>'; })() +
       // 3행 상태 4칸
       '<div class="col-12"><div class="row row-cards">' + statusCards + '</div></div>' +
       // 4행
@@ -161,6 +164,12 @@
       body: body,
       mount: function (el) {
         el.addEventListener('click', function (e) {
+          var rg = e.target.closest('[data-range]');
+          if (rg) {
+            var kv = rg.dataset.range.split(':'); api.setKpiRange(kv[0], kv[1]); APP.render();
+            var tg = document.getElementById(kv[0]); if (tg) tg.focus();
+            ui.toast(rg.textContent + ' 기준으로 바꿨습니다', 'info'); return;
+          }
           if (!e.target.closest('[data-order]')) return;
           ui.modal({
             title: '작업 지시', status: 'primary',
@@ -188,8 +197,83 @@
 
   /* ================= 로봇 관제 ================= */
   var respState = {}; // 로봇별 마지막 응답 표시
+  function controlButtons(r, big) {
+    var me = api.getSession().user, mine = r.controller === me, other = r.controller && !mine;
+    var off = r.status === 'offline', err = r.status === 'error', paused = r.status === 'paused' || r.status === 'stopped';
+    var b = big ? ' btn-lg' : '';
+    if (off) return '<button type="button" class="btn' + b + '" data-reconnect>' + icon('refresh') + '재연결 시도</button>';
+    if (err) return (r.clearReq ? '<button type="button" class="btn' + b + '" disabled aria-disabled="true" data-testid="clear-req-done">' + icon('clock') + '해제 요청 접수됨(' + esc(r.clearReq.t) + ')</button>'
+        : '<button type="button" class="btn' + b + '" data-clear-req data-testid="clear-req">' + icon('settings') + '오류 해제 요청</button>') +
+      '<button type="button" class="btn btn-primary' + b + '" disabled aria-disabled="true" data-testid="page-primary-action">' + icon('player-pause') + '일시정지</button>';
+    if (other) return '<button type="button" class="btn' + b + '" disabled aria-disabled="true">' + icon('lock') + esc(r.controller) + ' 님이 제어 중</button><button type="button" class="btn btn-primary' + b + '" disabled aria-disabled="true" data-testid="page-primary-action">' + icon('player-pause') + '일시정지</button>';
+    var dis = mine ? '' : ' disabled aria-disabled="true"';
+    return (mine ? '<button type="button" class="btn btn-ctl' + b + '" data-testid="control-release">' + icon('lock') + '제어권 반납</button>' : '<button type="button" class="btn btn-ctl' + b + '" data-testid="control-take">' + icon('hand-stop') + '제어권 받기</button>') +
+      (paused ? '<button type="button" class="btn btn-primary btn-cmd' + b + '" data-testid="cmd-resume" data-cmd="RESUME"' + dis + '>' + icon('player-play') + '재개</button>'
+        : '<button type="button" class="btn btn-primary btn-cmd' + b + '" data-testid="cmd-pause" data-cmd="PAUSE"' + dis + '>' + icon('player-pause') + '일시정지</button>') +
+      '<button type="button" class="btn' + b + '" data-testid="cmd-stop" data-cmd="STOP"' + (mine && r.status !== 'stopped' ? '' : ' disabled aria-disabled="true"') + '>' + icon('player-stop') + '종료</button>' +
+      '<button type="button" class="btn btn-outline-danger' + b + '" data-testid="cmd-estop" data-cmd="ESTOP"' + dis + '>' + icon('alert-octagon') + '비상정지</button>';
+  }
+  /* 제어 버튼 처리(로봇 관제·원격 제어 공통). 처리했으면 true */
+  function handleControl(e, el, id) {
+    var r = api.getRobot(id);
+    var t = e.target.closest('button'); if (!t || t.disabled) return false;
+    if (t.matches('[data-testid=control-take]')) {
+      respState[id] = { state: 'sending', text: '제어권 요청 중…' }; setResp(el, r, respState[id]);
+      t.disabled = true;
+      api.takeControl(id).then(function () { respState[id] = { state: 'idle', text: '제어권 받음 · 명령 가능' }; APP.render(); ui.toast(id + ' 제어권을 받았습니다'); });
+      return true;
+    }
+    if (t.matches('[data-testid=control-release]')) {
+      api.releaseControl(id); respState[id] = { state: 'idle', text: '' }; APP.render(); ui.toast(id + ' 제어권을 반납했습니다', 'info'); return true;
+    }
+    if (t.dataset.cmd) {
+      var cmd = t.dataset.cmd;
+      var run = function () {
+        respState[id] = { state: 'sending', text: '명령 전송 중… (' + api.CMD_LABEL[cmd] + ')' }; setResp(el, r, respState[id]);
+        el.querySelectorAll('[data-cmd]').forEach(function (b) { b.disabled = true; });
+        api.sendCommand(id, cmd).then(function (res) {
+          var map = { PAUSE: ['paused', '일시정지됨'], RESUME: ['resumed', '재개됨 · 청소 중'], STOP: ['stopped', '작업 종료됨'], ESTOP: ['estopped', '비상정지됨'] };
+          respState[id] = { state: map[cmd][0], text: map[cmd][1] + ' · 응답 ' + res.latency + '초' };
+          APP.render();
+        }).catch(function (err2) { respState[id] = { state: 'idle', text: err2.message }; APP.render(); ui.toast(err2.message, 'error'); });
+      };
+      if (cmd === 'ESTOP') ui.confirm({ title: '비상정지', body: id + '의 모든 동작을 즉시 멈춥니다.<br>현장 확인 후 재개할 수 있습니다.', ok: '비상정지 실행', icon: 'alert-octagon' }).then(function (ok) { if (ok) run(); else ui.toast('비상정지를 취소했습니다', 'info'); });
+      else if (cmd === 'STOP') ui.confirm({ title: '작업 종료', body: id + '의 현재 작업을 종료하고 거치 위치로 복귀합니다.', ok: '종료', status: 'warning', icon: 'player-stop' }).then(function (ok) { if (ok) run(); else ui.toast('종료를 취소했습니다', 'info'); });
+      else run();
+      return true;
+    }
+    if (t.hasAttribute('data-reconnect')) {
+      t.disabled = true; var old = t.innerHTML; t.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>연결 시도 중…';
+      api.reconnect(id).catch(function (er) { t.disabled = false; t.innerHTML = old; ui.toast(er.message, 'error'); });
+      return true;
+    }
+    if (t.hasAttribute('data-clear-req')) {
+      ui.modal({
+        title: id + ' 오류 해제 요청', status: 'warning',
+        body: '<p class="text-secondary">현장 정비 담당에게 오류 확인과 해제를 요청합니다. 해제되기 전까지 명령은 보낼 수 없습니다.</p>' +
+          '<div class="mb-3"><label class="form-label">오류 내용</label><div class="form-control-plaintext fw-medium">' + esc(r.error || '장치 오류') + ' · ' + esc(r.location) + '</div></div>' +
+          '<div class="mb-3"><label class="form-label" for="cr-to">요청 대상</label><select class="form-select" id="cr-to"><option>이준호 · 현장 반장</option><option>정비팀 당직</option></select></div>' +
+          '<div><label class="form-label" for="cr-note">요청 내용</label><textarea class="form-control" id="cr-note" rows="3">모터 냉각 후 온도 센서·구동부 점검, 이상 없으면 오류 해제 부탁드립니다.</textarea><div class="field-error" data-err="note"></div></div>',
+        footer: '<button type="button" class="btn me-auto" data-close>취소</button><button type="button" class="btn btn-warning" data-ok data-testid="clear-req-send">' + icon('send') + '요청 보내기</button>',
+        onMount: function (m) {
+          m.querySelector('[data-ok]').addEventListener('click', function (ev) {
+            var note = ui.require(m, '#cr-note', 'note', '요청 내용을 입력해 주세요'); if (!note) { m.querySelector('#cr-note').focus(); return; }
+            ev.currentTarget.disabled = true;
+            api.requestErrorClear(id, m.querySelector('#cr-to').value + ' · ' + note).then(function (rr) {
+              ui.closeModal(); respState[id] = { state: 'idle', text: '오류 해제 요청 접수 ' + rr.clearReq.t + ' · 정비 확인 중' }; APP.render();
+              ui.toast(id + ' 오류 해제 요청을 접수했습니다');
+            });
+          });
+        }
+      });
+      return true;
+    }
+    return false;
+  }
+
   V.robot = function (id) {
     var r = api.getRobot(id);
+    if (!r) return null;
     var me = api.getSession().user;
     var s = api.STATUS[r.status];
     var mine = r.controller === me;
@@ -200,17 +284,7 @@
 
     var robotOpts = api.getRobots().map(function (x) { return '<a class="dropdown-item' + (x.id === id ? ' active' : '') + '" href="#/robots/' + x.id + '"' + (x.id === id ? ' aria-current="page"' : '') + '>' + ui.statusMark(x.status) + '<span class="ms-2">' + x.id + ' · ' + esc(x.site) + '</span></a>'; }).join('');
 
-    var buttons;
-    if (off) buttons = '<button type="button" class="btn" data-reconnect>' + icon('refresh') + '재연결 시도</button>';
-    else if (err) buttons = '<button type="button" class="btn" data-later>' + icon('settings') + '오류 해제 요청</button><button type="button" class="btn btn-primary" disabled aria-disabled="true" data-testid="page-primary-action">' + icon('player-pause') + '일시정지</button>';
-    else if (other) buttons = '<button type="button" class="btn" disabled aria-disabled="true">' + icon('lock') + esc(r.controller) + ' 님이 제어 중</button><button type="button" class="btn btn-primary" disabled aria-disabled="true" data-testid="page-primary-action">' + icon('player-pause') + '일시정지</button>';
-    else {
-      buttons = (mine ? '<button type="button" class="btn btn-ctl" data-testid="control-release">' + icon('lock') + '제어권 반납</button>' : '<button type="button" class="btn btn-ctl" data-testid="control-take">' + icon('hand-stop') + '제어권 받기</button>') +
-        (paused ? '<button type="button" class="btn btn-primary btn-cmd" data-testid="cmd-resume" data-cmd="RESUME"' + (mine ? '' : ' disabled aria-disabled="true"') + '>' + icon('player-play') + '재개</button>'
-          : '<button type="button" class="btn btn-primary btn-cmd" data-testid="cmd-pause" data-cmd="PAUSE"' + (mine ? '' : ' disabled aria-disabled="true"') + '>' + icon('player-pause') + '일시정지</button>') +
-        '<button type="button" class="btn" data-testid="cmd-stop" data-cmd="STOP"' + (mine && r.status !== 'stopped' ? '' : ' disabled aria-disabled="true"') + '>' + icon('player-stop') + '종료</button>' +
-        '<button type="button" class="btn btn-outline-danger" data-testid="cmd-estop" data-cmd="ESTOP"' + (mine ? '' : ' disabled aria-disabled="true"') + '>' + icon('alert-octagon') + '비상정지</button>';
-    }
+    var buttons = controlButtons(r);
     var respHtml = responseHtml(r, resp, mine, other, off, err);
 
     var header = '<div class="page-header d-print-none"><div class="container-xl"><div class="row g-3 align-items-center">' +
@@ -229,8 +303,8 @@
       : '<div class="cam-frame"><img data-testid="camera" data-cam-img src="' + ui.img(r.cam) + '" alt="' + r.id + ' 전방 카메라 영상: 바로 앞 유리 외벽" width="1280" height="720"><span class="cam-badge cam-live">' + (err ? '정지 화면' : '● LIVE') + '</span><span class="cam-badge cam-time tabular" data-live="clock">2026-12-07 14:40:00</span><span class="cam-badge cam-name" data-cam-name>전방 카메라</span></div>';
     var log = api.getCommandLog(id).slice(0, 5);
     var logHtml = log.length ? log.map(function (c) {
-      var dot = c.cmd === 'ESTOP' ? 'red' : c.cmd === 'PAUSE' || c.cmd === 'STOP' ? 'yellow' : 'green';
-      return '<div class="list-group-item"><div class="row align-items-center"><div class="col-auto"><span class="status-dot status-' + dot + '"></span></div><div class="col text-truncate"><div class="fw-medium text-truncate">' + esc(c.label) + ' → ' + c.robot + '</div><div class="text-secondary text-truncate">' + c.t + ' · ' + esc(c.user) + ' · 응답 ' + c.latency + '초</div></div><div class="col-auto"><span class="badge bg-green-lt">' + esc(c.result) + '</span></div></div></div>';
+      var dot = c.cmd === 'ESTOP' ? 'red' : c.cmd === 'PAUSE' || c.cmd === 'STOP' || c.cmd === 'CLEAR_REQ' ? 'yellow' : 'green';
+      return '<div class="list-group-item"><div class="row align-items-center"><div class="col-auto"><span class="status-dot status-' + dot + '"></span></div><div class="col text-truncate"><div class="fw-medium text-truncate">' + esc(c.label) + ' → ' + c.robot + '</div><div class="text-secondary text-truncate">' + c.t + ' · ' + esc(c.user) + ' · 응답 ' + c.latency + '초</div></div><div class="col-auto"><span class="badge bg-' + (c.result === '접수' ? 'yellow' : 'green') + '-lt">' + esc(c.result) + '</span></div></div></div>';
     }).join('') : '<div class="list-group-item text-secondary">오늘 이 로봇에 보낸 명령이 없습니다.</div>';
 
     var devices = [['구동 모터', err ? '오류' : '정상', err ? 'red' : 'green', err ? 'motor-err' : 'ok'], ['흡착 팬', '정상', 'green', 'ok'], ['급수 펌프', '주의 1회', 'yellow', 'warn'], ['통신', off ? '끊김' : '정상', off ? 'red' : 'green', off ? 'comm-off' : 'comm']];
@@ -268,35 +342,13 @@
       title: r.id + ' · ' + r.site, customHeader: header, body: body,
       mount: function (el) {
         el.addEventListener('click', function (e) {
+          if (handleControl(e, el, id)) return;
           var t = e.target.closest('button'); if (!t || t.disabled) return;
-          if (t.matches('[data-testid=control-take]')) {
-            respState[id] = { state: 'sending', text: '제어권 요청 중…' }; setResp(el, r, respState[id]);
-            t.disabled = true;
-            api.takeControl(id).then(function () { respState[id] = { state: 'idle', text: '제어권 받음 · 명령 가능' }; APP.render(); ui.toast(id + ' 제어권을 받았습니다'); });
-          } else if (t.matches('[data-testid=control-release]')) {
-            api.releaseControl(id); respState[id] = { state: 'idle', text: '' }; APP.render(); ui.toast(id + ' 제어권을 반납했습니다', 'info');
-          } else if (t.dataset.cmd) {
-            var cmd = t.dataset.cmd;
-            var run = function () {
-              respState[id] = { state: 'sending', text: '명령 전송 중… (' + api.CMD_LABEL[cmd] + ')' }; setResp(el, r, respState[id]);
-              el.querySelectorAll('[data-cmd]').forEach(function (b) { b.disabled = true; });
-              api.sendCommand(id, cmd).then(function (res) {
-                var map = { PAUSE: ['paused', '일시정지됨'], RESUME: ['resumed', '재개됨 · 청소 중'], STOP: ['stopped', '작업 종료됨'], ESTOP: ['estopped', '비상정지됨'] };
-                respState[id] = { state: map[cmd][0], text: map[cmd][1] + ' · 응답 ' + res.latency + '초' };
-                APP.render();
-              }).catch(function (err2) { respState[id] = { state: 'idle', text: err2.message }; APP.render(); ui.toast(err2.message, 'error'); });
-            };
-            if (cmd === 'ESTOP') ui.confirm({ title: '비상정지', body: id + '의 모든 동작을 즉시 멈춥니다.<br>현장 확인 후 재개할 수 있습니다.', ok: '비상정지 실행', icon: 'alert-octagon' }).then(function (ok) { if (ok) run(); else ui.toast('비상정지를 취소했습니다', 'info'); });
-            else if (cmd === 'STOP') ui.confirm({ title: '작업 종료', body: id + '의 현재 작업을 종료하고 거치 위치로 복귀합니다.', ok: '종료', status: 'warning', icon: 'player-stop' }).then(function (ok) { if (ok) run(); else ui.toast('종료를 취소했습니다', 'info'); });
-            else run();
-          } else if (t.dataset.camtab) {
+          if (t.dataset.camtab) {
             el.querySelectorAll('[data-camtab]').forEach(function (b) { var on = b === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
             var img = el.querySelector('[data-cam-img]'); var down = t.dataset.camtab === 'down';
             img.src = ui.img(down ? r.camDown : r.cam); img.alt = r.id + (down ? ' 하방 카메라 영상: 외벽 아래 방향' : ' 전방 카메라 영상: 바로 앞 유리 외벽');
             el.querySelector('[data-cam-name]').textContent = down ? '하방 카메라' : '전방 카메라';
-          } else if (t.hasAttribute('data-reconnect')) {
-            t.disabled = true; var old = t.innerHTML; t.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>연결 시도 중…';
-            api.reconnect(id).catch(function (er) { t.disabled = false; t.innerHTML = old; ui.toast(er.message, 'error'); });
           }
         });
         // 3초 주기 텔레메트리(모터 온도·배터리 값 변화)
@@ -318,7 +370,7 @@
     var st = resp.state, text = resp.text;
     if (!text) {
       if (off) text = '통신 끊김 — 명령 불가';
-      else if (err) text = '오류 해제 전 명령 불가';
+      else if (err) text = r.clearReq ? '오류 해제 요청 접수 ' + r.clearReq.t + ' · 정비 확인 중' : '오류 해제 전 명령 불가';
       else if (other) text = r.controller + ' 님 제어 중 — 명령 불가';
       else if (!mine) text = '제어권을 받아야 명령할 수 있습니다';
       else text = '명령 대기';
@@ -332,6 +384,113 @@
     var tmp = document.createElement('div'); tmp.innerHTML = responseHtml(r, resp, true, false, false, false);
     box.replaceWith(tmp.firstChild);
   }
+
+
+  /* ================= 실시간 관제(전체 로봇 동시 보기) ================= */
+  var liveUI = { warnOnly: false };
+  function robotWarnings(r) {
+    var set = api.getSettings(), w = [];
+    if (r.status === 'error') w.push(['red', 'alert-triangle', (r.error || '장치 오류') + (r.clearReq ? ' · 해제 요청 접수 ' + r.clearReq.t : '')]);
+    if (r.status === 'offline') w.push(['secondary', 'wifi-off', '통신 끊김 · 마지막 수신 ' + r.lastSeen]);
+    if (r.estop) w.push(['red', 'alert-octagon', '비상정지 상태']);
+    var wind = api.getSiteWind(r.building);
+    if (wind != null && wind > set.wind && r.status !== 'offline') w.push(['red', 'wind', '풍속 ' + wind + ' m/s · 작업 중지 권고']);
+    if (r.battery != null && r.battery < set.battery) w.push(['yellow', 'battery-3', '배터리 ' + r.battery + '%']);
+    return w;
+  }
+  V.live = function () {
+    var robots = api.getRobots();
+    var list = liveUI.warnOnly ? robots.filter(function (r) { return robotWarnings(r).length; }) : robots;
+    var warnTotal = robots.filter(function (r) { return robotWarnings(r).length; }).length;
+    var groups = [['cleaning', '청소 중'], ['moving', '운행'], ['idle', '대기'], ['paused', '일시정지·정지'], ['error', '오류'], ['offline', '오프라인']];
+    var counts = groups.map(function (g) {
+      var n = robots.filter(function (r) { return r.status === g[0] || (g[0] === 'paused' && r.status === 'stopped'); }).length;
+      return '<div class="col-4 col-md-2"><div class="live-count"><div class="d-flex align-items-center gap-2 text-secondary small">' + ui.statusMark(g[0]) + '<span>' + g[1] + '</span></div><div class="h2 m-0 tabular" data-testid="live-count-' + g[0] + '">' + n + '대</div></div></div>';
+    }).join('');
+    var winds = api.getBuildings().filter(function (b) { return api.getSiteWind(b.id) != null; }).map(function (b) {
+      var v = api.getSiteWind(b.id), over = v > api.getSettings().wind;
+      return '<span class="badge ' + (over ? 'bg-red-lt' : 'bg-secondary-lt') + ' live-wind">' + icon(over ? 'alert-triangle' : 'wind', 'icon-sm') + esc(b.name) + ' ' + v + ' m/s' + (over ? ' · 중지 권고' : '') + '</span>';
+    }).join('');
+    var tiles = list.map(function (r) {
+      var s = api.STATUS[r.status], off = r.status === 'offline', warns = robotWarnings(r);
+      var cam = off || !r.cam ? '<div class="cam-frame cam-empty live-cam" role="img" aria-label="' + r.id + ' 카메라 신호 없음"><div class="text-center">' + icon('video', 'icon-lg text-secondary mb-1') + '<div class="fw-medium">신호 없음</div></div><span class="cam-badge cam-name">' + r.id + '</span></div>'
+        : '<div class="cam-frame live-cam"><img src="' + ui.img(r.cam) + '" alt="' + r.id + ' 전방 카메라 썸네일" loading="lazy"><span class="cam-badge cam-live">' + (r.status === 'error' || r.status === 'stopped' || r.status === 'paused' ? '정지 화면' : '● LIVE') + '</span><span class="cam-badge cam-name">' + r.id + '</span></div>';
+      return '<div class="col-md-6 col-xl-4"><div class="card live-tile' + (warns.length && warns[0][0] === 'red' ? ' live-tile-alert' : '') + '" data-testid="live-tile" data-robot="' + r.id + '" data-go="#/robots/' + r.id + '">' +
+        (warns.length ? '<div class="card-status-top bg-' + warns[0][0] + '"></div>' : '') + cam +
+        '<div class="card-body"><div class="d-flex align-items-start gap-2 mb-2"><div class="min-w-0"><h3 class="card-title mb-1"><a href="#/robots/' + r.id + '" class="link-44 text-reset">' + r.id + ' · ' + esc(r.site) + '</a></h3><div class="text-secondary small text-truncate">' + (off ? esc(r.location) : esc(r.location) + ' · 1초 전 수신') + '</div></div><div class="ms-auto">' + ui.statusBadge(r.status) + '</div></div>' +
+        '<div class="d-flex align-items-center gap-2 mb-3"><span class="text-secondary small">진행률</span><span class="tabular fw-medium" data-progress-of="' + r.id + '">' + r.progress + '%</span><div class="progress progress-sm flex-fill"><div class="progress-bar" data-progress-bar-of="' + r.id + '" style="width:' + r.progress + '%" role="progressbar" aria-valuenow="' + r.progress + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + r.id + ' 진행률"></div></div></div>' +
+        '<div class="row g-2 text-center live-metrics"><div class="col-4"><div class="text-secondary small">배터리</div><div class="fw-medium tabular">' + (r.battery == null ? '—' : r.battery + '%') + '</div></div><div class="col-4"><div class="text-secondary small">모터</div><div class="fw-medium tabular">' + (r.motorTemp == null ? '—' : r.motorTemp + '℃') + '</div></div><div class="col-4"><div class="text-secondary small">풍속</div><div class="fw-medium tabular">' + (api.getSiteWind(r.building) != null ? api.getSiteWind(r.building) + ' m/s' : '—') + '</div></div></div>' +
+        '<div class="live-warn mt-3" data-testid="live-warn">' + (warns.length ? warns.map(function (w) { return '<div class="d-flex align-items-center gap-2 text-' + (w[0] === 'secondary' ? 'secondary' : w[0]) + '">' + icon(w[1], 'icon-sm') + '<span>' + esc(w[2]) + '</span></div>'; }).join('') : '<div class="d-flex align-items-center gap-2 text-green">' + icon('circle-check', 'icon-sm') + '<span>경고 없음</span></div>') + '</div></div>' +
+        '<div class="d-flex"><a href="#/robots/' + r.id + '" class="card-btn">' + icon('robot', 'me-2 text-secondary') + '로봇 관제</a><a href="#/control/' + r.id + '" class="card-btn">' + icon('hand-finger', 'me-2 text-secondary') + '원격 제어</a></div></div></div>';
+    }).join('');
+    var body = '<div class="row row-cards">' +
+      '<div class="col-12"><div class="card" data-testid="live-board"><div class="card-body"><div class="row g-3 align-items-center">' +
+      '<div class="col-12 col-xl-7"><div class="row g-2">' + counts + '</div></div>' +
+      '<div class="col-12 col-xl-5"><div class="text-secondary small mb-2">현장 풍속(임계 ' + api.getSettings().wind + ' m/s)</div><div class="d-flex flex-wrap gap-2">' + winds + '</div></div>' +
+      '</div></div></div></div>' +
+      (tiles || '<div class="col-12"><div class="empty"><p class="empty-title">경고가 있는 로봇이 없습니다</p><div class="empty-action"><button type="button" class="btn" data-warn-only>전체 로봇 보기</button></div></div></div>') +
+      '</div>';
+    return {
+      pretitle: '운영 › 실시간 관제', title: '실시간 관제',
+      subtitle: '로봇 ' + robots.length + '대 동시 보기 · 경고 ' + warnTotal + '대 · <span class="tabular" data-live="clock">14:40:00</span> 갱신',
+      actions: '<button type="button" class="btn' + (liveUI.warnOnly ? ' btn-primary' : '') + '" data-warn-only aria-pressed="' + liveUI.warnOnly + '" data-testid="page-primary-action">' + icon(liveUI.warnOnly ? 'check' : 'filter') + '경고 있는 로봇만</button><a href="#/control/SR-03" class="btn">' + icon('hand-finger') + '원격 제어</a>',
+      body: body,
+      mount: function (el) {
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-warn-only]')) { liveUI.warnOnly = !liveUI.warnOnly; APP.render(); var f = document.querySelector('[data-testid=page-primary-action]'); if (f) f.focus(); }
+        });
+        var tick = 0;
+        var iv = setInterval(function () {
+          tick++; var c = el.querySelector('[data-live=clock]'); if (!c) return;
+          var sec = 14 * 3600 + 40 * 60 + tick; c.textContent = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+        }, 1000);
+        APP.onLeave(function () { clearInterval(iv); });
+      }
+    };
+  };
+
+  /* ================= 원격 제어(로봇 선택 → 제어 패널) ================= */
+  V.control = function (id) {
+    var r = api.getRobot(id);
+    if (!r) return null;
+    var me = api.getSession().user, mine = r.controller === me, other = r.controller && !mine;
+    var off = r.status === 'offline', err = r.status === 'error';
+    var s = api.STATUS[r.status];
+    var resp = respState[id] || { state: 'idle' };
+    var picker = api.getRobots().map(function (x) {
+      var on = x.id === id;
+      return '<div class="col-4 col-md"><a href="#/control/' + x.id + '" class="card card-sm card-link ctl-pick' + (on ? ' ctl-pick-on' : '') + '" data-testid="control-pick" data-robot="' + x.id + '"' + (on ? ' aria-current="page"' : '') + '><div class="card-body"><div class="d-flex align-items-center gap-2"><span class="fw-bold">' + x.id + '</span>' + (on ? '<span class="ms-auto text-primary">' + icon('circle-check', 'icon-sm') + '<span class="visually-hidden">선택됨</span></span>' : '') + '</div>' +
+        '<div class="small mt-1">' + ui.statusMark(x.status) + ' ' + api.STATUS[x.status].label + '</div><div class="text-secondary small text-truncate">' + (x.controller ? esc(x.controller) + ' 제어 중' : '제어권 없음') + '</div></div></a></div>';
+    }).join('');
+    var log = api.getCommandLog(id);
+    var last = log[0];
+    var avg = log.length ? (log.reduce(function (a, c) { return a + c.latency; }, 0) / log.length).toFixed(1) : '—';
+    var logRows = log.slice(0, 8).map(function (c) {
+      var col = c.cmd === 'ESTOP' ? 'red' : c.cmd === 'PAUSE' || c.cmd === 'STOP' || c.cmd === 'CLEAR_REQ' ? 'yellow' : 'green';
+      return '<tr><td class="text-secondary tabular">' + c.t + '</td><td><span class="status-dot status-' + col + ' me-2"></span>' + esc(c.label) + '</td><td class="text-secondary">' + esc(c.user) + '</td><td class="tabular">' + c.latency + '초</td><td><span class="badge bg-' + (c.result === '완료' ? 'green' : 'yellow') + '-lt">' + esc(c.result) + '</span></td></tr>';
+    }).join('') || '<tr><td colspan="5" class="text-secondary text-center py-4">오늘 이 로봇에 보낸 명령이 없습니다</td></tr>';
+    var guide = off ? '통신이 끊겨 명령을 보낼 수 없습니다. 재연결을 시도하거나 현장을 확인하세요.' : err ? '오류 상태입니다. 오류 해제 요청을 보내고 정비 확인 뒤 제어합니다.' : other ? r.controller + ' 님이 제어 중입니다. 반납되면 제어권을 받을 수 있습니다.' : mine ? '제어권을 가지고 있습니다. 명령은 바로 로봇에 전송되고 응답 시간이 기록됩니다.' : '먼저 [제어권 받기]를 누르세요. 한 로봇은 한 사람만 제어합니다.';
+    var cam = off || !r.cam ? '<div class="cam-frame cam-empty" role="img" aria-label="카메라 신호 없음"><div class="text-center">' + icon('video', 'icon-lg text-secondary mb-1') + '<div class="fw-medium">신호 없음</div></div></div>'
+      : '<div class="cam-frame"><img src="' + ui.img(r.cam) + '" alt="' + r.id + ' 전방 카메라 영상"><span class="cam-badge cam-live">' + (err || r.status === 'paused' || r.status === 'stopped' ? '정지 화면' : '● LIVE') + '</span><span class="cam-badge cam-name">' + r.id + ' 전방</span></div>';
+    var body = '<div class="row row-cards">' +
+      '<div class="col-12"><div class="row g-2" role="group" aria-label="제어할 로봇 선택">' + picker + '</div></div>' +
+      '<div class="col-lg-8"><div class="card ctl-panel h-100" data-testid="control-panel"><div class="card-header"><div><div class="subheader">제어 패널</div><h2 class="card-title h2 mb-0">' + r.id + ' · ' + esc(r.site) + '</h2></div><div class="card-actions"><span class="text-' + (s.color === 'secondary' ? 'secondary' : s.color) + ' fw-medium" data-testid="robot-state-text">' + ui.statusMark(r.status) + ' ' + s.label + (r.estop ? '(비상정지)' : '') + '</span></div></div>' +
+      '<div class="card-body"><div class="mb-3">' + responseHtml(r, resp, mine, other, off, err) + '</div>' +
+      '<div class="btn-list ctl-buttons mb-3">' + controlButtons(r, true) + '</div>' +
+      '<p class="text-secondary mb-0">' + esc(guide) + '</p></div>' +
+      '<div class="card-footer"><div class="row g-3 text-center"><div class="col-6 col-md-3"><div class="text-secondary small">제어권</div><div class="fw-medium" data-testid="control-owner">' + (r.controller ? esc(r.controller) : '없음') + '</div></div><div class="col-6 col-md-3"><div class="text-secondary small">마지막 명령</div><div class="fw-medium">' + (last ? esc(last.label) + ' ' + last.t.slice(0, 5) : '—') + '</div></div><div class="col-6 col-md-3"><div class="text-secondary small">평균 응답 시간</div><div class="fw-medium tabular">' + avg + (avg === '—' ? '' : '초') + '</div></div><div class="col-6 col-md-3"><div class="text-secondary small">진행률</div><div class="fw-medium tabular" data-progress-of="' + r.id + '">' + r.progress + '%</div></div></div></div></div></div>' +
+      '<div class="col-lg-4"><div class="card h-100"><div class="card-header"><h3 class="card-title">현장 확인</h3><div class="card-actions"><a href="#/robots/' + r.id + '" class="link-44">로봇 관제</a></div></div><div class="card-body">' + cam +
+      '<dl class="row mt-3 mb-0"><dt class="col-5 fw-normal text-secondary">현재 위치</dt><dd class="col-7">' + esc(r.location) + '</dd><dt class="col-5 fw-normal text-secondary">배터리</dt><dd class="col-7">' + (r.battery == null ? '—' : r.battery + '%') + '</dd><dt class="col-5 fw-normal text-secondary">현장 풍속</dt><dd class="col-7 mb-0">' + (api.getSiteWind(r.building) != null ? api.getSiteWind(r.building) + ' m/s' : '—') + '</dd></dl></div></div></div>' +
+      '<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">' + r.id + ' 명령과 응답 기록</h3><div class="card-actions"><a href="#/admin/logs" class="link-44">운영 로그</a></div></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap" data-testid="control-log"><thead><tr><th>시각</th><th>명령</th><th>요청자</th><th>응답</th><th>결과</th></tr></thead><tbody>' + logRows + '</tbody></table></div></div></div>' +
+      '</div>';
+    return {
+      pretitle: '운영 › 원격 제어', title: '원격 제어',
+      subtitle: '로봇을 고른 뒤 제어권을 받아 명령을 보냅니다. 결과는 상태와 명령 기록에 바로 반영됩니다.',
+      actions: '<a href="#/live" class="btn">' + icon('video') + '실시간 관제</a>',
+      body: body,
+      mount: function (el) { el.addEventListener('click', function (e) { handleControl(e, el, id); }); }
+    };
+  };
 
   root.VIEWS = V;
 })(window);

@@ -36,7 +36,21 @@
     rootEl.appendChild(t);
     setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 200); }, 3200);
   };
-  ui.later = function () { ui.toast('준비 중인 기능입니다', 'info'); };
+  /* 클립보드 복사(지원하지 않는 환경은 선택 후 execCommand) */
+  ui.copy = function (text, label) {
+    var done = function () { ui.toast((label || '내용') + ' 복사 완료: ' + text); };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* */ } ta.remove(); done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  };
+  /* 입력 검사: 비어 있으면 오류 문구와 초점 */
+  ui.require = function (m, sel, errKey, msg) {
+    var f = m.querySelector(sel), v = f.value.trim(), box = m.querySelector('[data-err=' + errKey + ']');
+    f.classList.toggle('is-invalid', !v); if (box) box.textContent = v ? '' : msg;
+    return v ? v : null;
+  };
 
   /* 모달 (Tabler .modal 모양) */
   var lastFocus = null;
