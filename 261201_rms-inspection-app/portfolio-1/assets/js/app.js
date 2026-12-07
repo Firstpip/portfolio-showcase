@@ -50,8 +50,7 @@
       '<a class="logo" href="#/" aria-label="다온검수 처음으로">' + D.logoMark() + '<span class="logo-text"><b>다온검수</b><small>가온연구관리원 물품 검수</small></span></a>';
     if (logged) {
       h += '<div class="hd-actions"><span class="hd-org">가온연구관리원 · ' + esc(D.ME.dept) + '</span>' +
-        '<a class="hd-btn account" href="#/me" data-testid="account-name" aria-label="내 정보: 김지윤">' + I('circle-user') + '<span>' + esc(D.ME.name) + '</span></a><span class="hd-sep" aria-hidden="true"></span>' +
-        '<button type="button" class="hd-btn" data-testid="logout" data-act="logout">' + I('sign-out-alt') + '<span>로그아웃</span></button></div>';
+        '<a class="hd-btn account" href="#/me" data-testid="account-name" aria-label="내 정보: 김지윤">' + I('circle-user') + '<span>' + esc(D.ME.name) + '</span></a></div>';
     }
     h += '</div>';
     if (logged) {
@@ -356,13 +355,21 @@
       '<dl class="info-list" style="border-top:0">' + row('사용자 ID', D.ME.id) + row('인증 수단', esc(s.session.method || '간편인증') + ' <span class="small muted">(최근 로그인 ' + D.fMD(s.session.at) + ')</span>') + '</dl>' +
       '<h2 class="sec-title sm">검수 권한</h2>' +
       (pm.on ? '' : '<div class="alert danger" role="alert">' + I('exclamation') + '<div><b>검수 권한이 없어요.</b> 검수를 시작할 수 없어요. 구매지원팀에 요청해 주세요.</div></div>') +
-      '<div class="table-wrap"><table class="tbl" data-testid="my-perm"><tbody>' +
+      '<div class="table-wrap"><table class="tbl flush" data-testid="my-perm"><tbody>' +
       '<tr><th scope="row">검수 가능 여부</th><td>' + (pm.on ? '<span class="badge success">' + I('check') + '검수 가능</span>' : '<span class="badge danger">' + I('exclamation') + '권한 없음</span>') + '</td></tr>' +
       '<tr><th scope="row">검수 범위</th><td>' + esc(pm.scope) + (pm.scope === '소속 과제' ? ' (RS-2026-00412 외 1건)' : '') + '</td></tr>' +
       '<tr><th scope="row">부여자</th><td>구매지원팀 ' + esc(pm.by) + '</td></tr><tr><th scope="row">최근 변경</th><td>' + D.fDT(pm.at) + '</td></tr></tbody></table></div>' +
       '<h2 class="sec-title sm">보안 안내</h2><ul class="bullets"><li>위치는 촬영하는 순간에만 기록해요.</li><li>검수 사진은 앱 전용 저장소에 보관되고 휴대폰 갤러리에 저장되지 않아요.</li><li>RMS에는 검수 완료 확인서만 전송돼요. 사진 원본은 검수 서버에 보관돼요.</li></ul>' +
-      '<div style="margin-top:32px"><button type="button" class="btn tertiary me-logout" data-act="logout">' + I('sign-out-alt') + '로그아웃</button></div>';
+      '<h2 class="sec-title sm">앱 정보</h2><nav aria-label="앱 정보" data-testid="site-footer"><ul class="app-menu">' +
+      menuRow('admin.html#/', 'building', '관리자 화면 (구매지원팀)', 'footer-admin-link') + menuRow('#/privacy', 'shield-check', '개인정보 처리방침') +
+      menuRow('#/terms', 'document', '이용약관') + menuRow('#/sources', 'info', '자료 출처') + '</ul></nav>' +
+      '<div style="margin-top:32px"><button type="button" class="btn tertiary me-logout" data-testid="logout" data-act="logout">' + I('sign-out-alt') + '로그아웃</button></div>' +
+      '<p class="app-note">가온연구관리원(가상) · 구매지원팀 000-0000-0000 (샘플)</p><p class="app-note" data-testid="demo-label">© 2026 가온연구관리원 · 시연용 프로토타입 · 샘플 데이터</p>';
     return screen('me', html);
+  }
+
+  function menuRow(href, ico, label, tid) {
+    return '<li><a href="' + href + '"' + (tid ? ' data-testid="' + tid + '"' : '') + '><span class="l">' + I(ico) + label + '</span>' + I('angle-right') + '</a></li>';
   }
 
   // ───────── 로그인 ─────────
@@ -373,17 +380,20 @@
       '<div class="login-methods" data-testid="login-methods">' + M.map(function (m) {
         return '<button type="button" class="login-btn" data-act="login" data-method="' + m[0] + '"' + (m[2] ? ' data-testid="' + m[2] + '"' : '') + '><span class="l">' + I(m[1]) + '<span><b>' + m[0] + '</b>으로 로그인</span></span>' + I('angle-right', 's20') + '</button>';
       }).join('') + '</div>' +
-      '<p class="help" style="margin-top:24px">' + I('info') + '로그인하면 이 기기에서 검수 사진을 찍을 수 있어요.</p>';
+      '<p class="help" style="margin-top:24px">' + I('info') + '로그인하면 이 기기에서 검수 사진을 찍을 수 있어요.</p>' +
+      '<nav class="login-links" aria-label="약관"><a href="#/privacy">개인정보 처리방침</a><a href="#/terms">이용약관</a><a href="#/sources">자료 출처</a></nav>' +
+      '<p class="app-note" data-testid="demo-label">© 2026 가온연구관리원 · 시연용 프로토타입 · 샘플 데이터</p>';
     return screen('login', html);
   }
 
   function vStatic(kind) {
     var T = {
-      privacy: ['개인정보 처리방침', '<h2>1. 처리하는 개인정보</h2><p>이름, 소속, 사용자 ID, 본인 인증 결과, 촬영 위치(촬영 순간에 한함), 전자서명 이미지.</p><h2>2. 처리 목적</h2><p>연구비 구매 물품의 검수 증빙과 검수 완료 확인서 발급.</p><h2>3. 보관 기간</h2><p>관련 규정에 따른 증빙 보관 기간 동안 보관 후 파기합니다(발주처 협의 후 확정).</p>'],
+      privacy: ['개인정보 처리방침', '<h2>1. 처리하는 개인정보</h2><p>이름, 소속, 사용자 ID, 본인 인증 결과, 촬영 위치(촬영 순간에 한함), 전자서명 이미지.</p><h2>2. 처리 목적</h2><p>연구비 구매 물품의 검수 증빙과 검수 완료 확인서 발급.</p><h2>3. 보관 기간</h2><p>관련 규정에 따른 증빙 보관 기간 동안 보관 후 파기합니다(보관 기간은 관련 규정에 따라 확정).</p>'],
       terms: ['이용약관', '<h2>제1조 목적</h2><p>이 약관은 다온검수 앱의 이용 조건과 절차를 정합니다.</p><h2>제2조 이용 대상</h2><p>가온연구관리원이 검수 권한을 부여한 구성원.</p><h2>제3조 증빙 사진</h2><p>검수 사진은 앱에서 직접 촬영한 사진만 등록할 수 있으며, 원본은 수정할 수 없습니다.</p>'],
       sources: ['자료 출처', '<h2>화면 디자인</h2><p>본 데모 화면은 행정안전부 \'범정부 UI/UX 디자인시스템(KRDS)\'(공공누리 제1유형, www.krds.go.kr)을 이용했습니다.</p><h2>서체</h2><p>DemoKit Sans KR — Pretendard(SIL Open Font License 1.1)의 글자 축소·이름 변경판.</p><h2>아이콘</h2><p>Uicons by Flaticon (www.flaticon.com/uicons).</p><h2>사진</h2><p>촬영 장면 사진은 AI(FLUX.2 klein 4B)로 새로 만든 이미지이며 실제 물품·장소가 아닙니다.</p><h2>데이터</h2><p>기관·앱·업체·과제·주소·사람 이름은 모두 가상입니다.</p>']
     }[kind];
-    return screen(kind, '<a class="back" data-testid="back" href="#/">' + I('angle-left', 's20') + '처음으로</a>' + title(T[0]) + '<div class="prose">' + T[1] + '</div>');
+    var backTo = S().session.loggedIn ? '#/me' : '#/login';
+    return screen(kind, '<a class="back" data-testid="back" href="' + backTo + '">' + I('angle-left', 's20') + (backTo === '#/me' ? '내 정보' : '로그인') + '</a>' + title(T[0]) + '<div class="prose">' + T[1] + '</div>');
   }
   function vNotFound() {
     return screen('notfound', title('페이지를 찾을 수 없어요') + '<p class="muted" style="margin-bottom:24px">주소가 바뀌었거나 없는 화면이에요.</p><a class="btn primary" href="#/">검수 목록으로</a>');
@@ -426,10 +436,10 @@
     cls.toggle('is-camera', r.name === 'camera');
     cls.toggle('hide-reset-m', r.name !== 'me' && r.name !== 'login');
 
-    root.innerHTML = header(r, logged) + '<main id="main"><div class="content" data-testid="content">' + body + '</div></main>' + D.footer(false);
+    root.innerHTML = header(r, logged) + '<main id="main"><div class="content" data-testid="content">' + body + '</div></main>';
     var t = root.querySelector('[data-testid=page-title]');
     document.title = (t ? t.textContent : '다온검수') + ' | 다온검수';
-    if (!firstRender) { W.scrollTo(0, 0); if (t) t.focus({ preventScroll: true }); }
+    if (!firstRender) { D.scrollTop(); if (t) t.focus({ preventScroll: true }); }
     D.nowrapCodes(root);
     firstRender = false;
     after(r);

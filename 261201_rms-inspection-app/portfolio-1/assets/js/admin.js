@@ -142,20 +142,101 @@
     return screen('adm-users', html);
   }
 
-  // RMS 연동 (정적, 협의 후 구현)
+  // RMS 연동 (샘플 데이터로 동작: 연결 테스트·지금 동기화·보안 설정 변경, 상태는 w159921.v1에 저장)
+  var SEC_DEF = { ip: '10.20.0.0/16', tokenH: 24, autoRenew: true, logKeep: '1년' };
+  var busy = null;      // 'test' | 'sync' | null
+  var newAt = null;     // 방금 추가된 호출 기록(강조)
+  function sec() { var s = S(); if (!s.sec) { s.sec = { ip: SEC_DEF.ip, tokenH: SEC_DEF.tokenH, autoRenew: SEC_DEF.autoRenew, logKeep: SEC_DEF.logKeep }; } return s.sec; }
+  function callResult(c) {
+    if (c.ok) return '<span class="badge success">' + I('check') + '성공</span>';
+    return '<span class="badge danger">' + I('exclamation') + '시간 초과</span>';
+  }
   function vIntegration() {
-    var s = S(), calls = s.calls.slice(0, 6), last = calls[0] || { at: s.lastSync, ms: 286 };
-    var html = title('RMS 연동', '<span class="badge warning">협의 후 구현</span>') +
-      '<div class="page-desc"><p>기관 RMS와의 조회·전송 연결 상태예요. 실제 연동 방식(API 규격·인증)은 발주처와 협의 후 구현해요.</p></div>' +
-      '<dl class="status-card" data-testid="integration-status"><div><dt>연결 상태</dt><dd><span class="badge success">' + I('check') + '정상</span> API 응답</dd></div>' +
-      '<div><dt>최근 호출</dt><dd>' + D.fMD(last.at) + '</dd></div><div><dt>평균 응답 시간</dt><dd>0.4초</dd></div></dl>' +
-      '<h2 class="sec-title sm">최근 호출 기록</h2><div class="table-wrap"><table class="tbl compact"><thead><tr><th>일시</th><th>구분 · 대상</th><th>결과 · 응답 시간</th></tr></thead><tbody>' +
-      calls.map(function (c) { return '<tr><td class="nowrap">' + D.fDate(c.at) + '<span class="sub-line">' + D.fTime(c.at) + '</span></td><td>' + c.type + '<span class="sub-line">' + esc(c.target) + '</span></td><td class="nowrap">' + (c.ok ? '<span class="badge success">' + I('check') + '성공</span>' : '<span class="badge danger">' + I('exclamation') + '시간 초과</span>') + '<span class="sub-line">' + (c.ms / 1000).toFixed(1) + '초</span></td></tr>'; }).join('') +
+    var s = S(), x = sec(), calls = s.calls.slice(0, 6), last = s.calls[0] || { at: s.lastSync, ms: 286 };
+    var oks = s.calls.filter(function (c) { return c.ok; }).slice(0, 10);
+    var avg = oks.length ? oks.reduce(function (n, c) { return n + c.ms; }, 0) / oks.length : 0;
+    var html = title('RMS 연동') +
+      '<div class="page-desc"><p>기관 RMS와의 조회·전송 연결 상태예요. 연결을 시험하거나 구매정보를 지금 다시 불러올 수 있어요.</p>' +
+      '<div class="int-actions">' +
+      '<button type="button" class="btn secondary medium" data-act="int-test" data-testid="int-test"' + (busy ? ' disabled' : '') + (busy === 'test' ? ' aria-busy="true"' : '') + '>' + (busy === 'test' ? '<span class="spin-sm" aria-hidden="true"></span>연결 확인 중…' : I('plug-connection') + '연결 테스트') + '</button>' +
+      '<button type="button" class="btn tertiary medium" data-act="int-sync" data-testid="int-sync"' + (busy ? ' disabled' : '') + (busy === 'sync' ? ' aria-busy="true"' : '') + '>' + (busy === 'sync' ? '<span class="spin-sm" aria-hidden="true"></span>불러오는 중…' : I('refresh') + '지금 동기화') + '</button></div></div>' +
+      '<dl class="status-card" data-testid="integration-status"><div><dt>연결 상태</dt><dd data-testid="int-state">' + (busy ? '<span class="badge gray">' + I('time-past') + '확인 중</span>' : '<span class="badge success">' + I('check') + '정상</span> API 응답') + '</dd></div>' +
+      '<div><dt>최근 호출</dt><dd data-testid="int-last">' + D.fMD(last.at) + '</dd></div><div><dt>평균 응답 시간</dt><dd data-testid="int-avg">' + (avg / 1000).toFixed(1) + '초</dd></div></dl>' +
+      '<p class="small muted" style="margin-bottom:8px">마지막 구매정보 동기화 <b data-testid="int-sync-time">' + D.fMD(s.lastSync) + '</b></p>' +
+      '<h2 class="sec-title sm">최근 호출 기록</h2><div class="table-wrap"><table class="tbl compact" data-testid="call-table"><thead><tr><th>일시</th><th>구분 · 대상</th><th>결과 · 응답 시간</th></tr></thead><tbody>' +
+      calls.map(function (c) { return '<tr' + (newAt && c.at === newAt ? ' class="is-new"' : '') + ' data-testid="call-row"><td class="nowrap">' + D.fDate(c.at) + '<span class="sub-line">' + D.fTime(c.at, true) + '</span></td><td>' + esc(c.type) + '<span class="sub-line">' + esc(c.target) + '</span></td><td class="nowrap">' + callResult(c) + '<span class="sub-line">' + (c.ms / 1000).toFixed(1) + '초</span></td></tr>'; }).join('') +
       '</tbody></table></div>' +
-      '<h2 class="sec-title sm">보안 설정</h2><div class="table-wrap"><table class="tbl"><tbody>' +
-      '<tr><th scope="row">접근 허용 IP</th><td>기관 내부망 대역만 허용 (샘플)</td></tr><tr><th scope="row">인증 토큰 만료</th><td>24시간, 자동 갱신</td></tr>' +
-      '<tr><th scope="row">전송 데이터</th><td>검수 완료 확인서 + 메타데이터 (사진 원본 미전송)</td></tr><tr><th scope="row">접근 기록</th><td>관리자 조회·권한 변경 기록 1년 보관</td></tr></tbody></table></div>';
+      '<h2 class="sec-title sm">보안 설정</h2><div class="table-wrap"><table class="tbl sec-tbl" data-testid="sec-table"><tbody>' +
+      secRow('ip', '접근 허용 IP', esc(x.ip) + '<span class="sub-line">이 대역에서만 RMS를 호출해요 (샘플)</span>') +
+      secRow('token', '인증 토큰 만료', x.tokenH + '시간, ' + (x.autoRenew ? '자동 갱신' : '만료 시 재발급')) +
+      '<tr><th scope="row">전송 데이터</th><td>검수 완료 확인서 + 메타데이터 (사진 원본 미전송)</td><td></td></tr>' +
+      secRow('log', '접근 기록', '관리자 조회·권한 변경 기록 ' + esc(x.logKeep) + ' 보관') +
+      '</tbody></table></div>';
     return screen('adm-integration', html);
+  }
+  function secRow(k, label, val) {
+    return '<tr data-sec="' + k + '"><th scope="row">' + label + '</th><td data-testid="sec-' + k + '">' + val + '</td>' +
+      '<td class="sec-edit"><button type="button" class="btn tertiary small" data-act="sec-edit" data-key="' + k + '" aria-label="' + label + ' 변경">변경</button></td></tr>';
+  }
+  function refreshMain(focusSel) {
+    var m = root.querySelector('#main'); if (!m) return;
+    m.innerHTML = vIntegration(); D.nowrapCodes(m);
+    if (focusSel) { var f = m.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
+  }
+  function runCall(kind) {
+    if (busy) return;
+    busy = kind; refreshMain('[data-act=int-' + kind + ']');
+    setTimeout(function () {
+      var s = S(), now = D.iso(), ms;
+      if (kind === 'test') {
+        ms = 160 + Math.round(Math.random() * 180);
+        s.calls.unshift({ at: now, type: '연결 테스트', target: 'RMS API 상태 확인', ok: true, ms: ms });
+      } else {
+        ms = 240 + Math.round(Math.random() * 120);
+        s.lastSync = now;
+        s.calls.unshift({ at: now, type: '조회', target: '구매건 ' + D.RMS.length + '건', ok: true, ms: ms });
+      }
+      D.save(); busy = null; newAt = now;
+      if (parse().name === 'integration') refreshMain('[data-act=int-' + kind + ']');
+      D.toast(kind === 'test' ? 'RMS 연결이 정상이에요 · 응답 ' + (ms / 1000).toFixed(1) + '초' : 'RMS 구매정보를 다시 불러왔어요 (' + D.RMS.length + '건)', kind === 'test' ? 'check' : 'refresh');
+    }, 900);
+  }
+  function editSec(k, err, draft) {
+    var x = sec(), body, ttl;
+    if (k === 'ip') {
+      ttl = '접근 허용 IP 변경';
+      body = '<div class="field"><label class="field-label" for="sec-ip">허용 대역 (CIDR)</label><input id="sec-ip" class="input" type="text" inputmode="decimal" autocomplete="off" value="' + esc(draft != null ? draft : x.ip) + '"' + (err ? ' aria-invalid="true" aria-describedby="sec-ip-err" style="border-color:var(--danger)"' : '') + '>' +
+        (err ? '<p class="help" id="sec-ip-err" style="color:var(--danger-text)">' + I('exclamation') + err + '</p>' : '<p class="help">' + I('info') + '예: 10.20.0.0/16</p>') + '</div>';
+    } else if (k === 'token') {
+      ttl = '인증 토큰 만료 변경';
+      body = '<div class="field"><label class="field-label" for="sec-token">만료 시간</label><select id="sec-token" class="select">' +
+        [1, 6, 12, 24, 72].map(function (h) { return '<option value="' + h + '"' + (h === x.tokenH ? ' selected' : '') + '>' + h + '시간</option>'; }).join('') + '</select></div>' +
+        '<label class="check"><input type="checkbox" id="sec-renew"' + (x.autoRenew ? ' checked' : '') + '><span class="box">' + I('check') + '</span><span>만료 전에 자동으로 갱신</span></label>';
+    } else {
+      ttl = '접근 기록 보관 기간 변경';
+      body = '<div class="field"><label class="field-label" for="sec-log">보관 기간</label><select id="sec-log" class="select">' +
+        ['6개월', '1년', '3년'].map(function (v) { return '<option' + (v === x.logKeep ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></div>';
+    }
+    D.sheet({ testid: 'sec-sheet', title: ttl, body: body, cancel: '취소', ok: '저장', okTestid: 'sec-save',
+      onCancel: function () { var b = root.querySelector('[data-act=sec-edit][data-key=' + k + ']'); if (b) b.focus(); },
+      onOk: function (dim) {
+        var msg;
+        if (k === 'ip') {
+          var v = dim.querySelector('#sec-ip').value.trim();
+          var ok = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(v);
+          if (!ok || ok.slice(1, 5).some(function (n) { return +n > 255; }) || +ok[5] > 32) { editSec(k, 'IP 대역 형식이 맞지 않아요. 예: 10.20.0.0/16', v); return; }
+          x.ip = v; msg = '접근 허용 IP를 ' + v + '(으)로 바꿨어요';
+        } else if (k === 'token') {
+          x.tokenH = +dim.querySelector('#sec-token').value; x.autoRenew = dim.querySelector('#sec-renew').checked;
+          msg = '인증 토큰 만료를 ' + x.tokenH + '시간' + (x.autoRenew ? '(자동 갱신)' : '') + '으로 바꿨어요';
+        } else {
+          x.logKeep = dim.querySelector('#sec-log').value; msg = '접근 기록 보관 기간을 ' + x.logKeep + '으로 바꿨어요';
+        }
+        D.save(); newAt = null; refreshMain('[data-act=sec-edit][data-key=' + k + ']');
+        var row = root.querySelector('tr[data-sec=' + k + ']'); if (row) row.classList.add('is-new');
+        D.toast(msg, 'check');
+      } });
+    if (err) { var inp = document.getElementById('sec-ip'); if (inp) inp.focus(); }
   }
   function vNotFound() { return screen('notfound', title('페이지를 찾을 수 없어요') + '<a class="btn primary" href="#/">전송 현황으로</a>'); }
 
@@ -163,6 +244,7 @@
     var s = S();
     if (!s.session.loggedIn) { sessionStorage.setItem('w159921.next', 'admin.html' + (location.hash || '#/')); location.replace('index.html#/login'); return; }
     var r = parse();
+    if (r.name !== 'integration') { newAt = null; }
     var key = r.name === 'inspection' ? 'inspections' : r.name;
     var body = { status: vStatus, inspections: vInspections, inspection: function () { return vInspection(r.id); }, users: vUsers, integration: vIntegration, notfound: vNotFound }[r.name]();
     root.innerHTML = header() + '<div class="adm-layout">' + sideNav(key) + '<main id="main" class="adm-main" data-testid="adm-content">' + body + '</main></div>' + D.footer(true);
@@ -180,6 +262,9 @@
     var act = a.getAttribute('data-act');
     if (act === 'logout') { var s = S(); s.session.loggedIn = false; D.save(); sessionStorage.removeItem('w159921.next'); location.href = 'index.html#/login'; }
     if (act === 'flt-reset') { flt = { period: 'all', status: 'all' }; render(); }
+    if (act === 'int-test') runCall('test');
+    if (act === 'int-sync') runCall('sync');
+    if (act === 'sec-edit') editSec(a.getAttribute('data-key'));
   });
   root.addEventListener('change', function (e) {
     var t = e.target, s = S();

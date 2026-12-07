@@ -30,6 +30,7 @@
       session: { loggedIn: true, user: ME.id, method: '간편인증', at: '2026-12-06T08:52:00' },
       lastSync: '2026-12-06T09:00:00',
       seq: { cert: 42, rms: 58213 },
+      sec: { ip: '10.20.0.0/16', tokenH: 24, autoRenew: true, logKeep: '1년' },
       ins: {
         'PO-2026-1187': { status: 'pending' },
         'PO-2026-1192': { status: 'pending' },
@@ -187,8 +188,8 @@
       '</div></footer>';
   }
 
-  // 금액·구매번호·확인서 번호·접수번호·과제번호가 낱말 중간에서 끊기지 않게 글자 층에서만 감싼다(속성은 건드리지 않음).
-  var CODE = /(PO-\d{4}-\d{4}|CF-\d{8}-\d{4}|RMS-R-\d+|RS-\d{4}-\d+|\d{1,3}(?:,\d{3})+원?)/;
+  // 금액·구매번호·확인서 번호·접수번호·과제번호·규격 코드(FA-6×50 등)가 낱말 중간에서 끊기지 않게 글자 층에서만 감싼다(속성은 건드리지 않음).
+  var CODE = /(PO-\d{4}-\d{4}|CF-\d{8}-\d{4}|RMS-R-\d+|RS-\d{4}-\d+|[A-Z]{2}-\d+(?:×\d+)?[A-Z]?|\d{1,3}(?:,\d{3})+원?)/;
   function nowrapCodes(el) {
     var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), list = [], n;
     while ((n = w.nextNode())) if (CODE.test(n.nodeValue) && !(n.parentNode.closest && n.parentNode.closest('.nw,script,style,option'))) list.push(n);
@@ -198,6 +199,14 @@
       t.parentNode.replaceChild(frag, t);
     });
   }
+
+  // 스크롤 영역: 휴대폰 틀(넓은 화면의 index.html)에서는 #app, 그 밖에는 문서
+  function scroller() {
+    var a = document.getElementById('app');
+    if (a && /(auto|scroll)/.test(getComputedStyle(a).overflowY)) return a;
+    return document.scrollingElement || document.documentElement;
+  }
+  function scrollTop() { var el = scroller(); if (el.scrollTo) el.scrollTo(0, 0); else el.scrollTop = 0; }
 
   function resetDemo() {
     if (!W.DemoKit || !W.DemoKit.reset) return;
@@ -209,6 +218,6 @@
     load: load, save: save, byId: byId, ins: ins, stage: stage, seed: seed,
     won: won, fDate: fDate, fDateW: fDateW, fTime: fTime, fDT: fDT, fMD: fMD, iso: iso, esc: esc, pad: pad,
     fingerprint: fingerprint, icon: icon, badge: badge, watermark: watermark, shot: shot,
-    toast: toast, sheet: sheet, nowrapCodes: nowrapCodes, closeSheet: closeSheet, footer: footer, logoMark: logoMark, resetDemo: resetDemo
+    toast: toast, sheet: sheet, nowrapCodes: nowrapCodes, closeSheet: closeSheet, footer: footer, logoMark: logoMark, resetDemo: resetDemo, scroller: scroller, scrollTop: scrollTop
   };
 })(window);
