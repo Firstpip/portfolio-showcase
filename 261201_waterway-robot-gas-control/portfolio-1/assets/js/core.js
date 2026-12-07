@@ -34,7 +34,11 @@
       { t: '2026-11-28 10:05', who: '최은정', what: 'RPT-2026-118 승인 · 발행' }
     ],
     difficulty: '보통', checklist: { c1: true, c2: true, c3: false, c4: false, c5: true, c6: false },
-    roles: {}, pipeEdits: {}, sysInfo: null, sensorCal: {}
+    roles: {}, pipeEdits: {}, sysInfo: null, sensorCal: {},
+    /* r3: 공고 기능 단추의 샘플 결과(초기화하면 모두 지워짐) */
+    profiles: {}, notifPrefs: null, savedViews: [], extraMedia: [], extraTasks: [], permit: null,
+    extraClients: [], extraSites: [], extraUsers: [], siteAccess: {}, fwSchedule: {}, sysLogo: '',
+    sysAlert: null, sysApi: null, sysMap: null, sysKeep: null, feedback: [], pipeDrawing: {}
   };
 
   App.load = function () {
@@ -181,7 +185,10 @@
     App.$$('[data-action=logout]').forEach(function (a) {
       a.addEventListener('click', function (e) { e.preventDefault(); App.state.loggedIn = false; App.save(App.state); location.href = 'login.html'; });
     });
-    App.$$('[data-action=soon]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); App.toast((b.getAttribute('data-name') || '이 기능') + '은(는) 협의 후 구현합니다'); }); });
+    var kind = document.body.getAttribute('data-page') || 'operator';
+    App.applyProfile(kind);
+    App.$$('[data-action=help]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); App.openHelp(kind); }); });
+    App.$$('[data-action=notif-prefs]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); App.openNotifPrefs(); }); });
     App.on(App.renderNotifs);
     /* 초기화 버튼: 바닥글 오른쪽에 둔다(떠 있으면 390에서 카드 버튼을 가림 — 보고 사항) */
     if (root.DemoKit && DemoKit.reset) {
@@ -194,6 +201,118 @@
   };
   App.notify = function (kind, title, body) {
     App.state.notifications.unshift({ id: 'n' + Date.now(), kind: kind, title: title, body: body, t: App.now().slice(0, 5), read: false });
+  };
+
+  /* ── 공통 입력 창(모달): 제목·본문·[취소]/[확인]. onOk가 false를 돌려주면 닫지 않는다(입력 오류) ── */
+  App.formModal = function (o) {
+    var id = o.id, el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'modal modal-blur'; el.id = id; el.tabIndex = -1;
+      el.setAttribute('aria-labelledby', id + '-title'); el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
+      el.addEventListener('shown.bs.modal', function () { var f = el.querySelector('[data-autofocus], .modal-body input:not([type=hidden]):not([disabled]), .modal-body select, .modal-body textarea'); if (f) f.focus(); });
+    }
+    el.innerHTML = '<div class="modal-dialog modal-dialog-centered' + (o.size ? ' modal-' + o.size : '') + (o.scroll ? ' modal-dialog-scrollable' : '') + '" role="document"><div class="modal-content"><form novalidate style="display:contents">' +
+      '<div class="modal-header"><h5 class="modal-title" id="' + id + '-title">' + App.esc(o.title) + '</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button></div>' +
+      '<div class="modal-body">' + o.body + '</div><div class="modal-footer">' +
+      (o.ok ? '<button type="button" class="btn btn-1" data-bs-dismiss="modal">취소</button><button type="submit" class="btn btn-primary ms-auto">' + o.ok + '</button>' : '<button type="button" class="btn btn-1 ms-auto" data-bs-dismiss="modal">닫기</button>') +
+      '</div></form></div></div>';
+    var form = el.querySelector('form');
+    form.addEventListener('submit', function (e) { e.preventDefault(); if (!o.onOk) return; if (o.onOk(form) === false) return; App.modal(id).hide(); });
+    if (o.onOpen) o.onOpen(el);
+    App.modal(id).show();
+    return el;
+  };
+  /* 필수 입력 확인: 비었으면 오류 표시하고 true */
+  App.invalid = function (inp, msg, bad) {
+    var empty = bad != null ? bad : !String(inp.value || '').trim(), fb = inp.parentNode.querySelector('.invalid-feedback');
+    if (!fb) { fb = document.createElement('div'); fb.className = 'invalid-feedback'; inp.parentNode.appendChild(fb); }
+    inp.classList.toggle('is-invalid', empty); fb.textContent = empty ? msg : '';
+    return empty;
+  };
+  /* 켜고 끄는 단추(.sw 스위치·.chk 체크·role=radio 고르기)를 한 곳에서 처리 */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tg]'); if (!t || t.disabled) return;
+    if (t.getAttribute('role') === 'radio') {
+      var g = t.getAttribute('data-tg');
+      App.$$('[role=radio][data-tg="' + g + '"]').forEach(function (x) { x.setAttribute('aria-checked', x === t); x.classList.toggle('is-picked', x === t); });
+    } else {
+      var on = t.getAttribute('aria-checked') !== 'true'; t.setAttribute('aria-checked', on);
+      var tx = t.querySelector('.sw-txt'); if (tx) tx.textContent = on ? '켜짐' : '꺼짐';
+    }
+  });
+  App.pickBtn = function (g, val, img, name, on) { return '<button type="button" class="pick" role="radio" data-tg="' + g + '" data-val="' + App.esc(val) + '" aria-checked="' + !!on + '">' + (img ? '<img src="assets/img/' + img + '.webp" alt="" width="300" height="200" loading="lazy">' : '') + '<span class="pick-on">' + App.icon('check') + '</span><span class="pick-name">' + App.esc(name) + '</span></button>'; };
+  App.picked = function (root, g) { var x = App.$('[role=radio][data-tg="' + g + '"][aria-checked=true]', root); return x ? x.getAttribute('data-val') : ''; };
+  App.sw = function (key, on, label) { return '<button type="button" class="sw" role="switch" data-tg="1" data-k="' + key + '" aria-checked="' + !!on + '"' + (label ? ' aria-label="' + App.esc(label) + '"' : '') + '><span class="sw-txt">' + (on ? '켜짐' : '꺼짐') + '</span></button>'; };
+
+  /* ── 내 정보(샘플 계정 2개: 관리자 이서연 / 운영자 김현우) ── */
+  App.PROFILE = {
+    admin: { name: '이서연', role: '시스템 관리자', org: '관로온 · 플랫폼운영팀', tel: '000-0000-0102(가상)', email: 'seoyeon.lee@gwanro-on.example', img: 'avatar-02',
+      perms: ['사용자 추가·권한 변경', '발주처·현장 등록', '로봇 펌웨어 업데이트 예약', '센서 교정 기록', '탐사 데이터 내려받기', '시스템 설정 변경'],
+      logins: [['2026-12-06 08:52', '관리자 · 관리 현황', '사무실 PC · Chrome', 'ok'], ['2026-12-05 17:41', '관리자 · 운영 로그', '사무실 PC · Chrome', 'ok'], ['2026-12-05 09:03', '관리자 · 사용자·권한', '노트북 · Edge', 'ok'], ['2026-12-04 22:15', '로그인 화면', '알 수 없는 기기', 'bad'], ['2026-12-04 08:47', '관리자 · 관리 현황', '사무실 PC · Chrome', 'ok']] },
+    operator: { name: '김현우', role: '관제 운영자', org: '관제센터 · 관제1팀', tel: '000-0000-0101(가상)', email: 'hyunwoo.kim@gwanro-on.example', img: 'avatar-01',
+      perms: ['로봇 원격 제어(SR-01~SR-04)', '비상정지 발령·해제', '가스 경고 기준값 설정', '영상 등록·분석 결과 확인', '보고서 작성·검토 요청', '작업허가서 발급'],
+      logins: [['2026-12-06 09:05', '관제 · 관제 현황', '관제실 PC 2 · Chrome', 'ok'], ['2026-12-05 18:02', '관제 · 견적·보고서', '관제실 PC 2 · Chrome', 'ok'], ['2026-12-05 08:58', '관제 · 원격 제어', '관제실 PC 2 · Chrome', 'ok'], ['2026-12-04 15:20', '관제 · 가스 모니터링', '현장 태블릿 · Safari', 'ok'], ['2026-12-04 08:55', '로그인 화면', '관제실 PC 2 · Chrome', 'bad']] }
+  };
+  App.profile = function (k) { var p = clone(App.PROFILE[k]), e = App.state.profiles[k] || {}; for (var x in e) p[x] = e[x]; return p; };
+  App.applyProfile = function (k) {
+    var p = App.profile(k);
+    App.$$('[data-testid=account-name]').forEach(function (e) { e.textContent = p.name; });
+    App.$$('[data-account-header]').forEach(function (e) { e.textContent = p.name + ' · ' + p.role; });
+  };
+  App.renderProfile = function (el, k) {
+    var p = App.profile(k), esc = App.esc;
+    function f(id, label, v, col, extra) { return '<div class="' + (col || 'col-md-6') + '"><label class="form-label" for="me-' + id + '">' + label + '</label><input class="form-control" id="me-' + id + '" value="' + esc(v) + '"' + (extra || '') + '></div>'; }
+    el.innerHTML = '<div class="row row-cards" data-component="my-profile">' +
+      '<div class="col-lg-4"><div class="card"><div class="card-body p-4 text-center"><span class="avatar avatar-xl mb-3 rounded-circle" style="background-image:url(assets/img/' + p.img + '.webp)"></span>' +
+        '<h3 class="m-0 mb-1 fs-2" id="me-show-name">' + esc(p.name) + '</h3><div class="text-secondary" id="me-show-org">' + esc(p.org) + '</div><div class="mt-3">' + App.badge('info', p.role) + '</div></div>' +
+        '<div class="card-body border-top"><div class="subheader mb-2">담당 권한</div><ul class="list-unstyled mb-0">' + p.perms.map(function (x) { return '<li class="d-flex align-items-center gap-2 py-1">' + App.icon('circle-check', 'text-success') + esc(x) + '</li>'; }).join('') + '</ul></div></div></div>' +
+      '<div class="col-lg-8"><div class="row row-cards"><div class="col-12"><form class="card" id="me-form" novalidate><div class="card-header"><div><h3 class="card-title">기본 정보</h3><p class="card-subtitle">저장하면 머리글의 이름과 이 화면에 바로 반영됩니다</p></div></div><div class="card-body"><div class="row g-3">' +
+        f('name', '이름', p.name) + '<div class="col-md-6"><label class="form-label" for="me-role">역할</label><input class="form-control" id="me-role" value="' + esc(p.role) + '" disabled></div>' +
+        f('org', '소속', p.org) + f('tel', '연락처', p.tel, 'col-md-6', ' inputmode="tel"') + f('email', '이메일', p.email, 'col-12', ' inputmode="email"') +
+        '</div></div><div class="card-footer bg-transparent"><div class="btn-list justify-content-end"><button type="button" class="btn btn-1" id="me-cancel">취소</button><button type="submit" class="btn btn-primary" data-testid="me-save">저장</button></div></div></form></div>' +
+        '<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">최근 접속 기록</h3><span class="ms-auto text-secondary small">최근 5건</span></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>일시</th><th>화면</th><th>접속 환경</th><th>결과</th></tr></thead><tbody>' +
+        p.logins.map(function (l) { return '<tr><td class="tnum">' + l[0] + '</td><td>' + esc(l[1]) + '</td><td class="text-secondary">' + esc(l[2]) + '</td><td>' + (l[3] === 'ok' ? App.badge('ok', '성공') : App.badge('bad', '실패 · 비밀번호 오류')) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div></div></div></div></div>';
+    var form = App.$('#me-form', el);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var bad = App.invalid(App.$('#me-name'), '이름을 입력하세요');
+      var em = App.$('#me-email'); bad = App.invalid(em, '이메일 형식으로 입력하세요(예: name@example.com)', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.value.trim())) || bad;
+      if (bad) { App.$('.is-invalid', el).focus(); return; }
+      App.state.profiles[k] = { name: App.$('#me-name').value.trim(), org: App.$('#me-org').value.trim(), tel: App.$('#me-tel').value.trim(), email: em.value.trim() };
+      App.commit(); App.applyProfile(k);
+      App.$('#me-show-name').textContent = App.state.profiles[k].name; App.$('#me-show-org').textContent = App.state.profiles[k].org;
+      App.toast('내 정보를 저장했습니다 — ' + App.state.profiles[k].name);
+    });
+    App.$('#me-cancel', el).addEventListener('click', function () { App.renderProfile(el, k); App.toast('변경을 취소했습니다'); });
+  };
+
+  /* ── 도움말(간단 안내) ── */
+  App.openHelp = function (kind) {
+    var rows = kind === 'admin'
+      ? [['관리 현황', '발주처·현장·로봇·센서·사용자 수와 교정 임박 센서, 최근 경고'], ['사용자·권한', '[사용자 추가], 카드의 [권한 변경]·[접근 현장]'], ['발주처 · 현장', '[발주처 등록]·[현장 등록] 후 목록에 바로 추가'], ['로봇 · 센서', '[펌웨어 업데이트 예약], 센서 [교정 완료]'], ['탐사 데이터 · 운영 로그', '검색·정렬·필터, [CSV 다운로드]'], ['시스템 설정', '시스템 정보·알림 기준·로봇 연동·도면·보관 기간 저장']]
+      : [['관제 현황', '진행 중 탐사, 가스 값, 작업자 진입 판정. [화면 저장]'], ['원격 제어', '방향·탐사 명령, 장치 제어, 명령 이력'], ['가스 모니터링', '위치별 값, [기준값 설정], 측정 이력 CSV'], ['관로·탐사구역', '구간을 누르면 관경·길이·재질'], ['영상·분석', '검색, [영상 등록], 카드를 눌러 AI 탐지 결과'], ['프로젝트·일정', '[프로젝트 등록] 후 예정 열에 추가'], ['안전·알림', '[알림 설정], [작업허가서 발급]'], ['견적·보고서', '난이도별 견적, 보고서 검토·승인, PDF']];
+    App.formModal({ id: 'help-modal', title: '도움말 · ' + (kind === 'admin' ? '관리자' : '관제') + ' 화면', size: 'lg', scroll: true,
+      body: '<p class="text-secondary">메뉴 하나가 화면 하나를 엽니다. 모든 값은 샘플이며, 오른쪽 아래(또는 바닥글)의 [초기화]로 처음 상태로 되돌릴 수 있습니다.</p>' +
+        '<div class="table-responsive"><table class="table table-vcenter mb-3"><thead><tr><th>메뉴</th><th>할 수 있는 일</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td class="fw-medium text-nowrap">' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<div class="subheader mb-1">급할 때</div><div>' + (kind === 'admin' ? '장애·ERROR 알림은 시스템 설정의 관리자 이메일로도 갑니다. 문의: 관제센터 내선 2100(가상).' : '머리글의 [비상정지]는 모든 운영자가 누를 수 있고, 온라인 로봇을 즉시 멈춥니다. 문의: 관제센터 내선 2100(가상).') + '</div>' });
+  };
+
+  /* ── 내 알림 설정(운영자) ── */
+  App.NOTIF_DEFAULT = { gas: true, estop: true, comm: true, weather: true, report: false, screen: true, sms: true, email: false, night: '긴급만' };
+  App.openNotifPrefs = function () {
+    var p = App.state.notifPrefs || App.NOTIF_DEFAULT;
+    var kinds = [['gas', '가스 기준 이탈', '5개 가스 중 하나라도 기준을 넘을 때'], ['estop', '비상정지 발령·해제', '누가 눌렀는지와 정지한 로봇'], ['comm', '로봇 통신 장애', '유선·무선 신호가 끊길 때'], ['weather', '기상 경고', '시간당 10 mm 이상 강수 예보'], ['report', '보고서 승인 요청', '검토 요청·승인 완료']];
+    App.formModal({ id: 'notif-modal', title: '알림 설정 · ' + App.profile('operator').name, ok: '저장',
+      body: '<div class="subheader mb-1">받을 알림</div><div class="list-group list-group-flush mb-3">' + kinds.map(function (k) { return '<div class="list-group-item px-0 d-flex align-items-center gap-3"><div class="flex-fill"><div class="fw-medium">' + k[1] + '</div><div class="small text-secondary">' + k[2] + '</div></div>' + App.sw(k[0], p[k[0]], k[1]) + '</div>'; }).join('') + '</div>' +
+        '<div class="subheader mb-1">받는 방법</div><div class="d-flex flex-wrap gap-3 mb-3">' + [['screen', '화면 알림'], ['sms', '문자'], ['email', '이메일']].map(function (c) { return '<span class="d-inline-flex align-items-center"><button type="button" class="chk" role="checkbox" data-tg="1" data-k="' + c[0] + '" aria-checked="' + !!p[c[0]] + '" aria-labelledby="nch-' + c[0] + '"></button><span id="nch-' + c[0] + '">' + c[1] + '</span></span>'; }).join('') + '</div>' +
+        '<label class="form-label" for="notif-night">야간(22~06시)</label><select class="form-select w-auto" id="notif-night">' + ['모두 받기', '긴급만', '받지 않기'].map(function (n) { return '<option' + (n === p.night ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>',
+      onOk: function (form) {
+        var n = {}; App.$$('[data-k]', form).forEach(function (b) { n[b.getAttribute('data-k')] = b.getAttribute('aria-checked') === 'true'; });
+        n.night = App.$('#notif-night', form).value; App.state.notifPrefs = n; App.commit();
+        var on = kinds.filter(function (k) { return n[k[0]]; }).length;
+        App.toast('알림 설정을 저장했습니다 — ' + kinds.length + '종 중 ' + on + '종 받음 · 야간 ' + n.night);
+      } });
   };
 
   /* ── 해시 화면 전환 ── */

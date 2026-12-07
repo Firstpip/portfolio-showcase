@@ -6,9 +6,11 @@
   var COL = { top: '#066fd1', mid: '#4299e1', bot: '#008424' };
   /* 관리자 '관로 구간' 편집 결과를 관로도·견적에 반영 */
   D.segments.forEach(function (s) { var e = S.pipeEdits[s.id]; if (e) { s.len = e.len; s.dia = e.dia; s.mat = e.mat; } });
+  /* 이 화면에서 등록한 영상·프로젝트(샘플, 저장소 유지) */
+  D.media = S.extraMedia.concat(D.media); D.tasks = D.tasks.concat(S.extraTasks);
   function robot(id) { return D.robots.filter(function (r) { return r.id === id; })[0]; }
   function seg(id) { return D.segments.filter(function (s) { return s.id === id; })[0]; }
-  function soonTag() { return '<span class="text-secondary small ms-auto">협의 후 구현</span>'; }
+  function linkTag(src) { return '<span class="ms-auto small d-inline-flex align-items-center gap-1 text-secondary">' + App.badge('ok', '정상') + src + ' · 샘플 수신 09:00</span>'; }
   function rstate(id) { return S.robotState[id]; }
   function onlineCount() { return D.robots.filter(function (r) { return r.online; }).length; }
 
@@ -126,9 +128,9 @@
         '<div class="col-lg-8"><div class="row g-2" id="entry-gases"></div></div></div></div></div></div>' +
       /* 7행: 구간별 탐사 현황 + 기상 정보 */
       '<div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">구간별 탐사 현황</h3><span class="ms-auto text-secondary">완료 4 · 진행 1 · 예정 2</span></div><div class="table-responsive"><table class="table card-table table-vcenter"><thead><tr><th>구간</th><th>맨홀</th><th class="text-end">길이</th><th class="text-end">관경</th><th>상태</th><th style="width:28%">진행률</th></tr></thead><tbody id="dash-segs"></tbody></table></div></div></div>' +
-      '<div class="col-lg-4"><div class="card"><div class="card-body"><div class="d-flex align-items-center mb-2"><h3 class="card-title mb-0">기상 정보 · 한빛시</h3>' + soonTag() + '</div>' +
+      '<div class="col-lg-4"><div class="card"><div class="card-body"><div class="d-flex align-items-center mb-2"><h3 class="card-title mb-0">기상 정보 · 한빛시</h3>' + linkTag('기상청') + '</div>' +
         '<div class="d-flex align-items-center gap-3 my-3"><span class="avatar avatar-lg bg-azure-lt">' + I('cloud-rain', 'icon-lg') + '</span><div><div class="h2 mb-0">흐림 · 6 °C</div><div class="text-secondary">15시 이후 비 · 시간당 12 mm</div></div></div>' +
-        '<div class="mb-2">' + App.badge('warn', '유입 수위 상승 주의') + '</div><div class="text-secondary mb-3">강수 시작 전 SR-02 복귀를 권장합니다. 기상청 연동은 협의 후 구현(현재 샘플).</div>' +
+        '<div class="mb-2">' + App.badge('warn', '유입 수위 상승 주의') + '</div><div class="text-secondary mb-3">강수 시작 전 SR-02 복귀를 권장합니다. 기상청 단기예보 09:00 발표분(샘플 값).</div>' +
         '<div class="subheader mb-1">시간별 예보 · 관로 작업 판정</div><table class="table table-sm table-vcenter mb-0"><tbody>' + [['12시', '흐림', '0 mm', 'ok', '작업 가능'], ['13시', '흐림', '0.5 mm', 'ok', '작업 가능'], ['14시', '약한 비', '2 mm', 'warn', '주의'], ['15시', '비', '6 mm', 'warn', '복귀 준비'], ['16시', '비', '12 mm', 'bad', '작업 중지'], ['17시', '비', '14 mm', 'bad', '작업 중지']].map(function (r) { return '<tr><td class="tnum">' + r[0] + '</td><td>' + r[1] + '</td><td class="text-end tnum">' + r[2] + '</td><td class="text-end">' + App.badge(r[3], r[4]) + '</td></tr>'; }).join('') + '</tbody></table></div></div></div>' +
       /* 8행: 통신 상태 + 오늘 안전 점검 */
       '<div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">통신 상태</h3></div><table class="table card-table table-vcenter"><thead><tr><th>로봇</th><th>유선</th><th colspan="2">무선 신호</th></tr></thead><tbody id="dash-comm"></tbody></table>' +
@@ -136,7 +138,7 @@
       '<div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">오늘 안전 점검</h3><span class="ms-auto text-secondary" id="check-count"></span></div><div class="table-responsive"><table class="table card-table table-vcenter"><tbody id="dash-checks"></tbody></table></div></div></div>' +
       /* 9행: 탐사 프로젝트 */
       '<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">탐사 프로젝트</h3><a href="#/schedule" class="ms-auto hit">일정 보기</a></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>번호</th><th>프로젝트</th><th>발주처</th><th>현장</th><th>로봇</th><th>기간</th><th>상태</th></tr></thead><tbody>' +
-        [['PJ-0312', '중앙로 하수관로 정밀 탐사', '한빛시 하수도사업소', '중앙로 M1~M8', 'SR-01 · SR-02', '11-24 ~ 12-12', App.badge('info', '진행 중')], ['PJ-0315', '역전 지하차도 배수로 점검', '가람구청', '역전 지하차도', 'SR-03', '12-05 ~ 12-08', App.badge('info', '진행 중')], ['PJ-0318', '북부 우수관로 1차 탐사', '가람구청', '북부 우수관로', 'SR-01', '12-14 ~ 12-18', App.badge('off', '예정')], ['PJ-0307', '시장 골목 하수관 탐사', '가람구청', '시장 골목', 'SR-03', '11-18 ~ 11-20', App.badge('ok', '완료')]].map(function (r) { return '<tr><td class="text-secondary">' + r[0] + '</td><td class="fw-medium">' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td><td class="tnum">' + r[5] + '</td><td>' + r[6] + '</td></tr>'; }).join('') +
+        [['PJ-0312', '중앙로 하수관로 정밀 탐사', '한빛시 하수도사업소', '중앙로 M1~M8', 'SR-01 · SR-02', '11-24 ~ 12-12', App.badge('info', '진행 중')], ['PJ-0315', '역전 지하차도 배수로 점검', '가람구청', '역전 지하차도', 'SR-03', '12-05 ~ 12-08', App.badge('info', '진행 중')], ['PJ-0318', '북부 우수관로 1차 탐사', '가람구청', '북부 우수관로', 'SR-01', '12-14 ~ 12-18', App.badge('off', '예정')], ['PJ-0307', '시장 골목 하수관 탐사', '가람구청', '시장 골목', 'SR-03', '11-18 ~ 11-20', App.badge('ok', '완료')]].concat(S.extraTasks.map(function (t) { return [t.no, t.title, t.client, t.site, t.robot, t.period, App.badge('off', '예정')]; })).map(function (r) { return '<tr><td class="text-secondary">' + r[0] + '</td><td class="fw-medium">' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td><td class="tnum">' + r[5] + '</td><td>' + r[6] + '</td></tr>'; }).join('') +
         '</tbody></table></div></div></div>' +
       '</div>';
     $('#v-dashboard').innerHTML = h;
@@ -221,7 +223,7 @@
         '<div class="ms-auto btn-group" role="group" aria-label="카메라 선택"><button type="button" class="btn btn-sm active" aria-pressed="true" data-cam="전방">전방</button><button type="button" class="btn btn-sm" aria-pressed="false" data-cam="후방">후방</button></div></div>' +
         '<div class="card-body">' +
         '<div class="feed" data-component="camera-feed" id="feed"><img src="assets/img/camera-feed.webp" alt="로봇 전방 카메라 정지 화면(샘플) — 관로 내부" width="1920" height="1080">' +
-          '<div class="feed-top"><span class="live-dot">LIVE</span><span id="feed-time" class="tnum">09:42:18</span><span class="ms-auto">B-3 · 182 m · 조명 <span id="feed-light">켜짐</span></span></div>' +
+          '<div class="feed-top"><span class="live-dot">LIVE</span><span id="feed-time" class="tnum">09:42:18</span><span class="ms-auto"><span id="feed-pos">B-3 · 182 m</span> · 조명 <span id="feed-light">켜짐</span></span></div>' +
           '<div class="feed-bottom"><span>H₂S 상부 <span data-live="h2s-top">6.2</span> ppm · O₂ <span data-live="o2-mid">20.4</span> %</span><span>각도 <span id="feed-angle">0°</span></span></div>' +
           '<div class="feed-stop" id="feed-stop">명령 정지 상태</div></div>' +
         '<div class="d-flex flex-wrap gap-4 align-items-center mt-3">' +
@@ -305,6 +307,10 @@
     $('#feed').classList.toggle('is-stopped', st === '정지' || S.estop || off);
     $('#feed-stop').textContent = off ? '오프라인 — 영상 수신 없음' : S.estop ? '비상정지 — 모든 로봇 정지' : '일시정지 중';
     $('#feed').classList.toggle('is-dim', !S.light);
+    /* 고른 로봇의 카메라(샘플 정지 화면)와 위치 — 로봇마다 다른 관로 안 장면 */
+    var fsrc = 'assets/img/' + ({ 'SR-01': 'media-08', 'SR-02': 'camera-feed', 'SR-03': 'media-05', 'SR-04': 'media-07' }[ctlRobot] || 'camera-feed') + '.webp', fimg = $('#feed img');
+    if (fimg.getAttribute('src') !== fsrc) { fimg.setAttribute('src', fsrc); fimg.alt = ctlRobot + ' 전방 카메라 ' + (off ? '마지막' : '') + ' 정지 화면(샘플) — 구간 ' + r.seg + ' 관로 내부'; }
+    $('#feed-pos').textContent = r.seg + ' · ' + r.dist + ' m';
     $('#feed-light').textContent = S.light ? '켜짐' : '꺼짐';
     $('#light-sw').setAttribute('aria-checked', !!S.light); $('#light-txt').textContent = S.light ? '켜짐' : '꺼짐';
     $('#feed-angle').textContent = (S.camAngle || 0) + '°'; $('#angle-val').textContent = (S.camAngle || 0) + '°';
@@ -425,7 +431,7 @@
   function renderVideo() {
     var q = ($('#media-q').value || '').trim();
     var list = D.media.filter(function (m) { return !q || (m.seg + ' ' + m.robot + ' ' + m.kind + ' ' + m.st + ' ' + m.dets.map(function (d) { return d.l; }).join(' ')).indexOf(q) >= 0; });
-    $('#media-count').textContent = q ? '검색 결과 ' + list.length + '건 · "' + q + '"' : '1-9 / 128건';
+    $('#media-count').textContent = q ? '검색 결과 ' + list.length + '건 · "' + q + '"' : '1-' + D.media.length + ' / ' + (119 + D.media.length) + '건';
     if (!list.length) {
       $('#v-video').innerHTML = '<div class="empty"><div class="empty-icon">' + I('search', 'icon-lg') + '</div><p class="empty-title">검색 결과가 없습니다</p><p class="empty-subtitle text-secondary">"' + esc(q) + '"에 맞는 영상·이미지가 없습니다. 구간(B-3)·로봇(SR-02)·탐지 항목(균열)으로 찾아 보세요.</p><div class="empty-action"><button type="button" class="btn btn-primary" data-action="clear-q">검색 지우기</button></div></div>';
       $('[data-action=clear-q]').addEventListener('click', function () { $('#media-q').value = ''; renderVideo(); $('#media-q').focus(); });
@@ -438,7 +444,7 @@
           '<span class="media-tag">' + (m.kind === '영상' ? I('player-play') + '영상 ' + m.dur : I('photo') + '이미지') + '</span></button>' +
         '<div class="card-body"><div class="d-flex align-items-center"><span class="avatar avatar-sm me-3 bg-primary-lt fw-semibold" style="font-size:10px">' + m.robot.replace('SR-', 'SR') + '</span>' +
           '<div><div>구간 ' + m.seg + ' · ' + m.pos + '</div><div class="text-secondary">' + m.t + '</div></div>' +
-          '<div class="ms-auto text-end"><div class="' + (n ? 'text-danger fw-semibold' : 'text-secondary') + '">' + I('alert-triangle', 'icon-sm') + ' 탐지 ' + n + '</div><div class="text-secondary small">' + m.st + '</div></div></div></div>' +
+          '<div class="ms-auto text-end"><div class="' + (n ? 'text-danger fw-semibold' : 'text-secondary') + '">' + I('alert-triangle', 'icon-sm') + ' 탐지 ' + n + '</div><div class="text-secondary small">' + (m.added ? '<span class="st st-info">새로 등록</span> ' : '') + m.st + '</div></div></div></div>' +
         '</div></div>';
     }).join('') + '</div>';
     $$('[data-media]').forEach(function (b) { b.addEventListener('click', function () { openMedia(+b.getAttribute('data-media')); }); });
@@ -453,7 +459,7 @@
       '<div class="col-lg-4"><div class="datagrid mb-3" style="--tblr-datagrid-item-width:8rem"><div class="datagrid-item"><div class="datagrid-title">로봇</div><div class="datagrid-content">' + m.robot + '</div></div><div class="datagrid-item"><div class="datagrid-title">위치</div><div class="datagrid-content">' + m.seg + ' · ' + m.pos + '</div></div><div class="datagrid-item"><div class="datagrid-title">촬영</div><div class="datagrid-content">2026-' + m.t + '</div></div><div class="datagrid-item"><div class="datagrid-title">분석</div><div class="datagrid-content">' + m.st + '</div></div></div>' +
       '<h4 class="mb-2">탐지 항목</h4>' + (m.dets.length ? '<ul class="list-unstyled mb-3">' + m.dets.map(function (d) { return '<li class="d-flex align-items-center gap-2 py-1 border-bottom">' + App.badge('bad', d.l) + '<span class="tnum">신뢰도 ' + d.c + '%</span><span class="ms-auto text-secondary tnum">' + (d.at === '—' ? '정지 이미지' : '영상 ' + d.at) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-secondary">탐지된 항목이 없습니다.</p>') +
       '<h4 class="mb-2">같은 시각 측정값</h4><table class="table table-sm mb-0"><tbody><tr><td>O₂</td><td class="text-end tnum">' + r(20.4, -i * .05) + ' %</td></tr><tr><td>H₂S 상부</td><td class="text-end tnum">' + r(m.seg === 'B-3' ? 6.0 : 3.2, i * .1) + ' ppm</td></tr><tr><td>CO</td><td class="text-end tnum">' + (7 + i % 3) + ' ppm</td></tr></tbody></table>' +
-      '<div class="small text-secondary mt-2">분석 이력: 외부 AI 결과 수신 ' + m.t.split(' ')[1] + ' (연동 형식 협의 후 구현)</div></div></div>';
+      '<div class="small text-secondary mt-2">분석 이력: ' + (m.dets.length || m.st === '분석 완료' ? '외부 AI 결과 수신 ' + m.t.split(' ')[1] + ' · 연결 정상(샘플 수신)' : '외부 AI 분석 요청 ' + m.t.split(' ')[1] + ' · 결과 대기(샘플)') + '</div></div></div>';
     App.modal('media-modal').show();
   }
 
@@ -491,10 +497,10 @@
         [['O₂ 센서 (SR-02)', '100.0 %', 'gggggggggggggggggggggggggggggg'], ['H₂S 센서 (SR-02)', '99.2 % · 교정 D-12', 'gggggggggggggggwgggggggggggggg'], ['유선 통신', '98.6 %', 'ggggggggggwgggggggggggggggggwg'], ['무선 통신', '93.1 %', 'gggggwggggggbggggwgggwgggggggb']].map(function (r) { return '<div class="list-group-item"><div class="d-flex mb-2"><span class="fw-medium">' + r[0] + '</span><span class="ms-auto text-secondary">' + r[1] + '</span></div>' + track(r[2]) + '</div>'; }).join('') +
         '</div><div class="card-footer d-flex flex-wrap gap-3 small"><span class="text-secondary">30일 전</span><span class="mx-auto d-flex gap-3"><span><span class="legend-sw tb-ok"></span>정상</span><span><span class="legend-sw tb-warn"></span>저하(빗금)</span><span><span class="legend-sw tb-bad"></span>장애(세로줄)</span></span><span class="text-secondary">오늘</span></div></div></div>' +
       '<div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">최근 경보</h3></div><div class="list-group list-group-flush" id="recent-alerts"></div><div class="card-footer"><a href="#/gas" class="hit">가스 기준 이탈 이력 보기</a></div></div></div>' +
-      '<div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">기상 연동 경고 · 시간당 강수량(mm)</h3>' + soonTag() + '</div><div class="card-body"><div class="chart" id="rain-chart" style="height:13rem"></div><div class="small text-secondary mt-2">빨간 점선 = 유입 수위 경고 기준 10 mm/h · 기상청 연동은 협의 후 구현(샘플 값)</div></div></div></div>' +
+      '<div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">기상 연동 경고 · 시간당 강수량(mm)</h3>' + linkTag('기상청') + '</div><div class="card-body"><div class="chart" id="rain-chart" style="height:13rem"></div><div class="small text-secondary mt-2">빨간 점선 = 유입 수위 경고 기준 10 mm/h · 기상청 단기예보(샘플 값)</div></div></div></div>' +
       '<div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">일별 경보</h3></div><div class="card-body"><div class="chart" id="daily-alerts" style="height:13rem"></div></div></div></div>' +
       '<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">안전 기록</h3><span class="ms-auto text-secondary small">작업허가서·위험성평가·교육 이력</span></div><div class="table-responsive"><table class="table card-table table-vcenter text-nowrap"><thead><tr><th>구분</th><th>내용</th><th>일자</th><th>담당</th><th>상태</th></tr></thead><tbody>' +
-        [['작업허가서', '밀폐공간 작업허가 · 중앙로 M5~M6', '2026-12-06', '박지훈', App.badge('info', '발급 대기')], ['위험성평가', '하수관로 진입 작업 위험성평가(정기)', '2026-12-02', '윤미경', App.badge('ok', '승인')], ['감소대책', 'H₂S 고농도 구간 강제 환기 2회 추가', '2026-12-02', '윤미경', App.badge('ok', '이행')], ['비상조치계획', '질식 사고 대응 · 구조 장비·연락망', '2026-11-20', '윤미경', App.badge('ok', '최신')], ['안전교육', '밀폐공간 특별교육 16시간 · 9명', '2026-11-14', '윤미경', App.badge('ok', '이수')]].map(function (r) { return '<tr><td class="fw-medium">' + r[0] + '</td><td>' + r[1] + '</td><td class="tnum">' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td></tr>'; }).join('') +
+        [['작업허가서', '밀폐공간 작업허가 · 중앙로 M5~M6' + (S.permit ? ' · ' + S.permit.no : ''), '2026-12-06', '박지훈', S.permit ? App.badge('ok', '발급 완료 ' + S.permit.t) : App.badge('info', '발급 대기')], ['위험성평가', '하수관로 진입 작업 위험성평가(정기)', '2026-12-02', '윤미경', App.badge('ok', '승인')], ['감소대책', 'H₂S 고농도 구간 강제 환기 2회 추가', '2026-12-02', '윤미경', App.badge('ok', '이행')], ['비상조치계획', '질식 사고 대응 · 구조 장비·연락망', '2026-11-20', '윤미경', App.badge('ok', '최신')], ['안전교육', '밀폐공간 특별교육 16시간 · 9명', '2026-11-14', '윤미경', App.badge('ok', '이수')]].map(function (r) { return '<tr><td class="fw-medium">' + r[0] + '</td><td>' + r[1] + '</td><td class="tnum">' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td></tr>'; }).join('') +
         '</tbody></table></div></div></div></div>';
     $('#v-safety').innerHTML = h;
     App.barChart($('#rain-chart'), { groups: [[0], [0], [0], [0.5], [2], [6], [12], [14], [9], [4]], max: 16, yticks: [0, 4, 8, 12, 16], colors: ['#4299e1'], threshold: 10, xlabels: ['10시', '11시', '12시', '13시', '14시', '15시', '16시', '17시', '18시', '19시'], label: '시간당 강수량 예보 막대 그래프' });
@@ -559,6 +565,61 @@
     var ft = $('#feed-time'); if (ft) ft.textContent = App.now();
   }
 
+
+  /* ════════ r3: 화면 저장 · 영상 등록 · 프로젝트 등록 · 작업허가서 발급 ════════ */
+  function md(iso) { var p = iso.split('-'); return (+p[1]) + '월 ' + (+p[2]) + '일'; }
+  function bindR3() {
+    $('[data-action=save-view]').addEventListener('click', function () {
+      var list = S.savedViews;
+      App.formModal({ id: 'view-modal', title: '화면 저장', ok: '저장',
+        body: '<label class="form-label" for="view-name">화면 이름</label><input class="form-control" id="view-name" value="관제 현황 · ' + (list.length + 1) + '" autocomplete="off">' +
+          '<div class="small text-secondary mt-2">지금 보이는 카드 배치와 지표 기간(최근 1시간)을 이름으로 저장합니다.</div>' +
+          '<div class="subheader mt-3 mb-1">저장된 화면 ' + list.length + '개</div>' + (list.length ? '<ul class="list-unstyled mb-0" id="view-list">' + list.map(function (v) { return '<li class="d-flex py-2 border-bottom">' + esc(v.name) + '<span class="ms-auto text-secondary small tnum">' + v.t + '</span></li>'; }).join('') + '</ul>' : '<div class="text-secondary" id="view-list">아직 저장한 화면이 없습니다.</div>'),
+        onOk: function (f) {
+          var inp = $('#view-name', f); if (App.invalid(inp, '화면 이름을 입력하세요')) { inp.focus(); return false; }
+          S.savedViews.unshift({ name: inp.value.trim(), t: '12-06 ' + App.now().slice(0, 5) }); App.commit();
+          App.toast('"' + inp.value.trim() + '" 화면을 저장했습니다 — 저장된 화면 ' + S.savedViews.length + '개');
+        } });
+    });
+    $('[data-action=add-media]').addEventListener('click', function () {
+      var files = [['camera-feed', 'SR02_B3_front_0950.mp4', '영상'], ['site-manhole', 'M5_manhole_entry.jpg', '이미지'], ['site-entry', 'B3_entry_check.jpg', '이미지']];
+      App.formModal({ id: 'upload-modal', title: '영상 등록', ok: '등록', size: 'lg',
+        body: '<div class="form-label" id="up-file-l">파일 <span class="text-secondary fw-normal">· 시연용 샘플 파일에서 고르기</span></div><div class="row g-2 mb-3" role="radiogroup" aria-labelledby="up-file-l">' +
+          files.map(function (x, i) { return '<div class="col-4">' + App.pickBtn('up-file', i, x[0], x[1] + ' · ' + x[2], i === 0) + '</div>'; }).join('') + '</div>' +
+          '<div class="row g-3"><div class="col-sm-4"><label class="form-label" for="up-robot">로봇</label><select class="form-select" id="up-robot"><option>SR-02</option><option>SR-01</option><option>SR-03</option></select></div>' +
+          '<div class="col-sm-4"><label class="form-label" for="up-seg">구간</label><select class="form-select" id="up-seg">' + D.segments.map(function (s) { return '<option' + (s.id === 'B-3' ? ' selected' : '') + '>' + s.id + '</option>'; }).join('') + '</select></div>' +
+          '<div class="col-sm-4"><label class="form-label" for="up-pos">위치</label><input class="form-control" id="up-pos" value="190 m"></div></div>' +
+          '<div class="small text-secondary mt-3">등록하면 외부 AI 분석을 요청하고(샘플) 목록 맨 앞에 추가됩니다.</div>',
+        onOk: function (f) {
+          var i = +App.picked(f, 'up-file'), x = files[i];
+          var m = { img: x[0], kind: x[2], dur: x[2] === '영상' ? '00:48' : undefined, robot: $('#up-robot', f).value, seg: $('#up-seg', f).value, pos: $('#up-pos', f).value.trim() || '—', t: '12-06 ' + App.now().slice(0, 5), st: '분석 대기', dets: [], added: true, file: x[1] };
+          S.extraMedia.unshift(m); D.media.unshift(m); App.commit();
+          $('#media-q').value = ''; renderVideo(); App.toast(x[1] + ' 등록 — 영상·분석 목록 맨 앞에 추가했습니다');
+        } });
+    });
+    $('#project-modal').addEventListener('show.bs.modal', function () { $('#pj-title').value = ''; $('#pj-title').classList.remove('is-invalid'); });
+    $('#project-modal').addEventListener('shown.bs.modal', function () { $('#pj-title').focus(); });
+    $('#project-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var bad = App.invalid($('#pj-title'), '프로젝트 이름을 입력하세요'); bad = App.invalid($('#pj-date'), '탐사 시작일을 고르세요') || bad;
+      if (bad) { $('#project-form .is-invalid').focus(); return; }
+      var d = $('#pj-date').value, end = new Date(new Date(d).getTime() + 4 * 864e5), mmdd = d.slice(5), e2 = ('0' + (end.getMonth() + 1)).slice(-2) + '-' + ('0' + end.getDate()).slice(-2);
+      var t = { col: 'plan', client: $('#pj-client').value, title: $('#pj-title').value.trim(), date: md(d), robot: $('#pj-robot').value, who: ['avatar-01'], note: '새로 등록 · ' + $('#pj-site').value.trim(),
+        no: 'PJ-' + (319 + S.extraTasks.length).toString().padStart(4, '0'), site: $('#pj-site').value.trim().replace(/^(한빛시|가람구청) /, ''), period: mmdd + ' ~ ' + e2 };
+      S.extraTasks.push(t); D.tasks.push(t); App.commit();
+      App.modal('project-modal').hide(); schedTab = '전체'; renderSchedule(); renderDashboard(); updateAll();
+      App.toast('"' + t.title + '" 등록 — 예정 열에 추가했습니다(' + t.no + ')');
+    });
+    function permitState() { var on = !!S.permit, b = $('#permit-issue'); b.disabled = on; b.lastChild.textContent = on ? '발급 완료' : '발급'; $('#permit-note').textContent = on ? S.permit.no + ' · ' + S.permit.t + ' 발급 — 안전 기록에 반영됨' : '발급하면 안전 기록의 작업허가서 상태가 바뀌고 알림이 남습니다.'; }
+    $('#permit-modal').addEventListener('show.bs.modal', permitState);
+    $('#permit-issue').addEventListener('click', function () {
+      if (S.permit) return;
+      S.permit = { no: 'PTW-2026-0412', t: '12-06 ' + App.now().slice(0, 5) };
+      App.notify('ok', '작업허가서 발급', S.permit.no + ' · 중앙로 M5~M6 · 감시인 박지훈'); App.commit();
+      permitState(); $('#permit-modal .modal-footer .btn-1').focus(); renderSafety(); updateSafety(); App.toast('작업허가서 ' + S.permit.no + '를 발급했습니다');
+    });
+  }
+
   /* ════════ 시작 ════════ */
   function updateAll() { updateDashboard(); updateControl(); renderExceed(); drawGasCharts(); updateSafety(); drawReportBody(); }
   function boot() {
@@ -588,7 +649,11 @@
     document.addEventListener('click', function (e) { var a = e.target.closest('[data-pick-robot]'); if (a) { ctlRobot = a.getAttribute('data-pick-robot'); updateControl(); } });
     if (App.reduced) { $$('.auto-label').forEach(function (e) { e.textContent = '자동 갱신 꺼짐(동작 줄이기)'; }); $('#safety-refresh').textContent = '자동 갱신 꺼짐'; }
     else setInterval(tick, 3000);
-    App.router(['dashboard', 'control', 'gas', 'pipes', 'video', 'schedule', 'safety', 'reports'], 'dashboard');
+    bindR3();
+    App.router(['dashboard', 'control', 'gas', 'pipes', 'video', 'schedule', 'safety', 'reports', 'me'], 'dashboard', function (k) {
+      if (k === 'me') App.renderProfile($('#v-me'), 'operator');
+      if (k === 'reports') { var want = /tab=rep/.test(location.hash) ? 'rep' : 'est'; if (want !== repTab) { repTab = want; renderReports(); } }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
