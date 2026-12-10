@@ -477,14 +477,8 @@ const CAL_ENABLED = true;
 
 // ─── 포스트잇 (2026-12-10 추가, 아직 공개 전) ───
 // 운영에선 ?notes=1 로 켜고(이 브라우저에 기억), ?notes=0 으로 끈다. 로컬(127.0.0.1·localhost·file:)은 항상 켜짐.
-const NOTES_ENABLED = (() => {
-  try {
-    const q = new URLSearchParams(location.search).get('notes');
-    if (q === '1') localStorage.setItem('fp_notes_enabled', '1');
-    if (q === '0') localStorage.removeItem('fp_notes_enabled');
-    return location.protocol === 'file:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || localStorage.getItem('fp_notes_enabled') === '1';
-  } catch { return false; }
-})();
+// 포스트잇: 2026-12-10 전원 공개(플래그 해제). 다시 숨기려면 이 값을 false 로.
+const NOTES_ENABLED = true;
 
 // ─── Hash routing ───
 const SORT_KEYS = ['created_at','meeting_at','budget','title','status'];
