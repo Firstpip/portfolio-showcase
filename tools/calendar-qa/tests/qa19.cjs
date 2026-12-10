@@ -52,7 +52,8 @@ const U = (process.env.QA_URL || 'http://127.0.0.1:8791') + '/index.html';
   // 폰: 탭만, 같은 자리
   for (const w of [320, 390]) {
     const ctx = await b.newContext({ viewport: { width: w, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }); const p = await ctx.newPage(); watchErr(p);
-    await p.goto(U + '?reset=1#'); await p.waitForSelector('.app-top .app-brand'); await p.waitForTimeout(300);
+    // 상단 .fade-in(0.4s, translateY) 이 끝난 뒤 잰다 — 300ms 면 첫 그림이 조금만 늦어도 움직이는 중에 재서 1px 어긋난다 (2026-12-10)
+    await p.goto(U + '?reset=1#'); await p.waitForSelector('.app-top .app-brand'); await p.waitForTimeout(700);
     const a = await box(p, '.app-brand nav');
     await p.click('.app-brand nav button:nth-child(2)'); await p.waitForSelector('#m-crange'); await p.waitForTimeout(300);
     const c = await box(p, '.app-brand nav');

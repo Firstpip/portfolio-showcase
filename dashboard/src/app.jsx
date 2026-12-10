@@ -1,4 +1,5 @@
 import { CalendarPage, CalendarToday } from './calendar.jsx';
+import { NotesPage, useNotesBadge } from './notes.jsx';
 // 날짜 규칙(한국 달력일) — 'YYYY-MM-DD' 를 만들거나 비교하는 코드는 전부 이 모듈을 쓴다 (src/dates.mjs 머리말 참조)
 import { runMove } from './move.mjs';
 import { freeMaintInfo, freeMaintDefault, freeMaintInitialChoice, freeMaintUntilToStore, addFreeDays, parseFreeDays, FREE_MAINT_PRESETS, FREE_MAINT_SMALL_LIMIT, FREE_MAINT_MAX_DAYS } from './maintenance.mjs';
@@ -474,6 +475,17 @@ try { localStorage.removeItem('meeting_notify'); localStorage.removeItem('meetin
 // 공개 전엔 ?cal=1 플래그 뒤에 있었다. 알림·홈 화면 앱 주소의 ?cal=1 은 이제 아무 일도 하지 않는다.
 const CAL_ENABLED = true;
 
+// ─── 포스트잇 (2026-12-10 추가, 아직 공개 전) ───
+// 운영에선 ?notes=1 로 켜고(이 브라우저에 기억), ?notes=0 으로 끈다. 로컬(127.0.0.1·localhost·file:)은 항상 켜짐.
+const NOTES_ENABLED = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('notes');
+    if (q === '1') localStorage.setItem('fp_notes_enabled', '1');
+    if (q === '0') localStorage.removeItem('fp_notes_enabled');
+    return location.protocol === 'file:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || localStorage.getItem('fp_notes_enabled') === '1';
+  } catch { return false; }
+})();
+
 // ─── Hash routing ───
 const SORT_KEYS = ['created_at','meeting_at','budget','title','status'];
 // 표 화면의 필터 상태를 해시 쿼리로 읽고 쓴다 — 새로고침·뒤로가기·링크 공유에서 보존 (2026-09-20)
@@ -509,6 +521,7 @@ function parseHash() {
     const d = new URLSearchParams(h.split('?')[1] || '').get('d');
     return isYmd(d || '') ? { name: 'calendar', date: d } : { name: 'calendar' };
   }
+  if (NOTES_ENABLED && /^notes(?:[/?]|$)/.test(h)) return { name: 'notes' };
   const m = h.match(/^project\/([^/]+)\/tasks$/);
   if (m) {
     let slug;
@@ -521,6 +534,7 @@ function parseHash() {
 function navigate(route) {
   if (route.name === 'project') window.location.hash = `project/${encodeURIComponent(route.slug)}/tasks`;
   else if (route.name === 'calendar') window.location.hash = route.date ? `calendar?d=${route.date}` : 'calendar';
+  else if (route.name === 'notes') window.location.hash = 'notes';
   else window.location.hash = '';
 }
 
@@ -979,15 +993,18 @@ function PortfolioStartHelp() {
 // ─── 상단 공통: 제목 + 화면 탭 (2026-11-04) ───
 // 워크룸 목록과 캘린더가 같은 자리·같은 모양으로 쓴다. 전에는 캘린더가 아이콘 버튼 사이의 '📅 캘린더'와 '← 워크룸'으로만
 // 이어져 다른 사이트처럼 보였다. 캘린더에서는 calendar.jsx 헤더 칸에 포털로 들어간다(.fpcal 초기화 CSS 를 이기도록 모두 인라인 스타일).
-function AppBrand({ connected, current, onGo }) {
-  const tab = (name, label) => {
+function AppBrand({ connected, current, onGo, notesNew = 0 }) {
+  const tab = (name, label, badge = 0) => {
     const on = current === name;
     return (
       <button key={name} type="button" aria-current={on ? 'page' : undefined} onClick={() => { if (!on) onGo(name); }}
         style={{ margin:0, padding:'0.34rem 0.85rem', borderRadius:7, border:'none', lineHeight:1.35, whiteSpace:'nowrap',
           background: on ? 'var(--surface)' : 'transparent', color: on ? 'var(--text)' : 'var(--text2)',
           fontSize:'0.86rem', fontWeight: on ? 600 : 500, cursor: on ? 'default' : 'pointer',
-          boxShadow: on ? '0 1px 3px var(--shadow)' : 'none', fontFamily:'inherit' }}>{label}</button>
+          boxShadow: on ? '0 1px 3px var(--shadow)' : 'none', fontFamily:'inherit', position:'relative' }}>{label}{badge > 0 && !on &&
+          // 탭 폭을 늘리지 않게 오른쪽 위 모서리에 겹쳐 띄운다 — 폭이 늘면 좁은 화면에서 캘린더 상단이 두 줄이 된다
+          <span aria-label={`새 글 ${badge}개`} style={{ position:'absolute', top:-5, right:-4, minWidth:16, padding:'0 4px', borderRadius:8, background:'var(--accent)', color:'#fff',
+            fontSize:'0.66rem', fontWeight:700, lineHeight:'16px', textAlign:'center', fontVariantNumeric:'tabular-nums', boxShadow:'0 0 0 2px var(--surface2)', pointerEvents:'none' }}>{badge > 9 ? '9+' : badge}</span>}</button>
     );
   };
   return (
@@ -996,7 +1013,7 @@ function AppBrand({ connected, current, onGo }) {
         display:'flex', alignItems:'center', gap:8, whiteSpace:'nowrap' }}>퍼스트핍 워크룸 <LiveDot connected={connected} /></h1>
       <nav aria-label="화면" style={{ display:'inline-flex', gap:2, padding:2, margin:0, borderRadius:9,
         background:'var(--surface2)', border:'1px solid var(--border)' }}>
-        {tab('table', '프로젝트')}{tab('calendar', '캘린더')}
+        {tab('table', '프로젝트')}{tab('calendar', '캘린더')}{NOTES_ENABLED && tab('notes', '포스트잇', notesNew)}
       </nav>
     </div>
   );
@@ -5585,6 +5602,7 @@ function App({ session }) {
 
   // 돌아온 화면의 스크롤 복원: 목록은 떠날 때 위치로, 처음 여는 화면·캘린더는 맨 위로 (데이터가 그려진 뒤에)
   const rk = routeKey(route);
+  const notesNew = useNotesBadge(supabase, session?.user?.id, NOTES_ENABLED, route.name === 'notes');
   useLayoutEffect(() => {
     if (!data) return;
     window.scrollTo(0, rk === 'calendar' ? 0 : (scrollMem.current[rk] || 0));
@@ -5592,7 +5610,7 @@ function App({ session }) {
   // 창 제목 = 지금 화면 (설치한 앱 창 제목·브라우저 탭·방문 기록에서 구분되게)
   const projTitle = route.name === 'project' ? (data?.find(d => d.slug === route.slug)?.title || route.slug) : '';
   useEffect(() => {
-    document.title = route.name === 'calendar' ? '캘린더 · 퍼스트핍 워크룸' : route.name === 'project' ? `${projTitle} · 퍼스트핍 워크룸` : '퍼스트핍 워크룸';
+    document.title = route.name === 'calendar' ? '캘린더 · 퍼스트핍 워크룸' : route.name === 'notes' ? '포스트잇 · 퍼스트핍 워크룸' : route.name === 'project' ? `${projTitle} · 퍼스트핍 워크룸` : '퍼스트핍 워크룸';
   }, [route.name, projTitle]);
   const openCalendarAt = (iso) => { const d = iso ? (isYmd(iso) ? iso : kstDateStr(new Date(iso))) : null; navigate(d ? { name:'calendar', date:d } : { name:'calendar' }); };
 
@@ -5616,7 +5634,7 @@ function App({ session }) {
         isDirect={isDirectContract}
         initialDate={route.date}
         onBack={() => navigate({ name:'table' })}
-        appNav={<AppBrand connected={connected} current="calendar" onGo={(name) => navigate({ name })} />}
+        appNav={<AppBrand connected={connected} current="calendar" notesNew={notesNew} onGo={(name) => navigate({ name })} />}
         appRight={<>
           <button onClick={toggleTheme} title={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
             style={btn.secondary({ padding:'0.4rem 0.55rem', lineHeight:1, margin:0 })}>{theme === 'dark' ? '☀️' : '🌙'}</button>
@@ -5633,6 +5651,30 @@ function App({ session }) {
         }}
       />
       </>
+    );
+  }
+
+  // 포스트잇 route (#notes) — 화면·저장은 notes.jsx 가 담당. 상단은 워크룸 목록과 같다.
+  if (route.name === 'notes') {
+    return (
+      <div>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        {showShortcuts && <ShortcutHelp onClose={() => setShowShortcuts(false)} />}
+        {showTeamMgr && <TeamMgrModal members={teamMembers} projects={data} onClose={() => setShowTeamMgr(false)}
+          onAdd={handleAddMember} onUpdate={handleUpdateMember} onDeactivate={handleDeactivateMember} />}
+        {showDeleted && <DeletedProjectsModal onClose={() => setShowDeleted(false)} onRestored={loadData} toast={toast} />}
+        <div className="fade-in app-top" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1.25rem', flexWrap:'wrap', gap:'0.75rem', position:'relative', zIndex:50 }}>
+          <AppBrand connected={connected} current="notes" onGo={(name) => navigate({ name })} />
+          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+            <button onClick={toggleTheme} title={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+              style={btn.secondary({ padding:'0.4rem 0.55rem', lineHeight:1 })}>{theme === 'dark' ? '☀️' : '🌙'}</button>
+            <UserMenu session={session} currentMember={currentMember} displayName={displayName} isAdmin={isAdmin}
+              onTeamMgr={() => setShowTeamMgr(true)} onDeleted={() => setShowDeleted(true)}
+              onShortcuts={() => setShowShortcuts(true)} onSignOut={signOutClean} />
+          </div>
+        </div>
+        <NotesPage supabase={supabase} teamMembers={teamMembers} userId={session?.user?.id} toast={toast} />
+      </div>
     );
   }
 
@@ -5759,7 +5801,7 @@ function App({ session }) {
 
       {/* Header */}
       <div className="fade-in app-top" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1.25rem', flexWrap:'wrap', gap:'0.75rem', position:'relative', zIndex:50 }}>
-        {CAL_ENABLED ? <AppBrand connected={connected} current="table" onGo={(name) => navigate({ name })} /> : (
+        {CAL_ENABLED ? <AppBrand connected={connected} current="table" notesNew={notesNew} onGo={(name) => navigate({ name })} /> : (
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
             <h1 style={{ fontSize:'1.45rem', fontWeight:700, letterSpacing:'-0.02em' }}>퍼스트핍 워크룸</h1>
             <LiveDot connected={connected} />

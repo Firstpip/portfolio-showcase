@@ -37,6 +37,30 @@
     team_work_overrides: [], member_work_overrides: [], team_leaves: [], calendar_events: [],
     calendar_holidays: [{ holiday_date:'2026-10-03', name:'개천절' }, { holiday_date:'2026-10-05', name:'대체공휴일' }, { holiday_date:'2026-10-09', name:'한글날' }, { holiday_date:'2026-12-25', name:'성탄절' }, { holiday_date:'2027-01-01', name:'신정' }, { holiday_date:'2027-02-06', name:'설날 연휴' }, { holiday_date:'2027-02-07', name:'설날' }, { holiday_date:'2027-02-08', name:'설날 연휴' }, { holiday_date:'2027-02-09', name:'대체공휴일 (설날)' }, { holiday_date:'2027-03-01', name:'삼일절' }, { holiday_date:'2027-05-01', name:'노동절' }, { holiday_date:'2027-05-03', name:'대체공휴일 (노동절)' }, { holiday_date:'2027-05-05', name:'어린이날' }, { holiday_date:'2027-05-13', name:'부처님오신날' }, { holiday_date:'2027-06-06', name:'현충일' }, { holiday_date:'2027-07-17', name:'제헌절' }, { holiday_date:'2027-07-19', name:'대체공휴일 (제헌절)' }, { holiday_date:'2027-08-15', name:'광복절' }, { holiday_date:'2027-08-16', name:'대체공휴일 (광복절)' }, { holiday_date:'2027-09-14', name:'추석 연휴' }, { holiday_date:'2027-09-15', name:'추석' }, { holiday_date:'2027-09-16', name:'추석 연휴' }, { holiday_date:'2027-10-03', name:'개천절' }, { holiday_date:'2027-10-04', name:'대체공휴일 (개천절)' }, { holiday_date:'2027-10-09', name:'한글날' }, { holiday_date:'2027-10-11', name:'대체공휴일 (한글날)' }, { holiday_date:'2027-12-25', name:'성탄절' }, { holiday_date:'2027-12-27', name:'대체공휴일 (성탄절)' }],
     project_audit_log: [],
+    // 포스트잇(2026-12-10) — 가상 이름·내용. U1=김가람, ME=이나래, U3=박다온
+    team_notes: (() => { const U1='22222222-2222-2222-2222-222222222222', U3='33333333-3333-3333-3333-333333333333';
+      const ago = m => new Date(Date.now() - m*60000).toISOString();
+      const n = (body, by, mAgo, o = {}) => ({ id:uuid(), body, created_by:by, updated_by:by, created_at:ago(mAgo), updated_at:ago(mAgo), pinned:false, status:'open', resolution:null, closed_at:null, closed_by:null, deleted_at:null, deleted_by:null, ...o });
+      return [
+        n('공용 디자인 파일: https://www.figma.com/files/team/0000/example\n회의실 예약은 지점 앱에서 (시청역 3층 B룸이 제일 조용함)', ME_UID, 60*24*30, { pinned:true }),
+        n('견적 산출 기준 다시 볼 것 — 지난달부터 미팅 잡히는 비율이 줄었음', U1, 60*24*20, { id:'note-quote' }),
+        n('가나다물류 유지보수 범위에 서버 비용이 들어가는지 계약서 확인 필요', ME_UID, 60*24 + 90),
+        n('연말 휴가 미리 정하기 (12/24 ~ 1/2 사이 누가 언제 쉬는지)', U3, 60*24*3),
+        n('새 노트북 지급 기준 얘기해요\n- 3년 넘은 것부터?\n- 한 대 예산 상한', U1, 120),
+        n('시안 공유 방식이 고객사마다 섞여 있음: 디자인 파일 링크 vs PDF. 하나로 정하면 좋겠어요', U3, 40, { id:'note-share' }),
+        n('라마바 예약앱 2차 견적 범위', ME_UID, 60*24*2, { status:'done', resolution:'관리자 화면은 2차로 미루고 1차만 견적', closed_at:ago(60*20), closed_by:U1 }),
+        n('사무실 공기청정기 필터 교체 주기 정하기', U3, 60*24*9, { deleted_at:ago(60*24*2), deleted_by:U3, updated_by:U3 }),
+        n('지난주 회의 메모 링크 모음', ME_UID, 60*24*12, { status:'done', closed_at:ago(60*24*10), closed_by:ME_UID, deleted_at:ago(60*24*3), deleted_by:U1 }),
+        n('주간 회의 따로 잡을지', U3, 60*24*6, { status:'done', resolution:null, closed_at:ago(60*20 + 5), closed_by:U1 }),
+      ]; })(),
+    team_note_comments: (() => { const U1='22222222-2222-2222-2222-222222222222', U3='33333333-3333-3333-3333-333333333333';
+      const ago = m => new Date(Date.now() - m*60000).toISOString();
+      const c = (note_id, body, by, mAgo) => ({ id:uuid(), note_id, body, created_by:by, created_at:ago(mAgo), deleted_at:null });
+      return [
+        c('note-quote', '지원금액 산출식 바꾼 시점이랑 겹치는지 같이 보면 좋겠어요', ME_UID, 60*24*18),
+        c('note-quote', '월별 지원 수·미팅 수 뽑아 올게요', U1, 60*24*17),
+        c('note-share', 'PDF 쪽에 한 표. 고객사가 링크 권한 때문에 못 여는 일이 있었음', U1, 20),
+      ]; })(),
   };
   // 실제 DB처럼 새로고침해도 기기 등록은 남게 (테스트용)
   // QA: 이 탭 안에서는 새로고침해도 데이터 유지(sessionStorage). ?reset=1 이면 처음 데이터로.
@@ -99,6 +123,27 @@
   const emit = (table, eventType, row, old) => { const n = row ? JSON.parse(JSON.stringify(row)) : {}, o = old ? JSON.parse(JSON.stringify(old)) : {}; setTimeout(() => listeners.filter(l => !l.table || l.table===table).forEach(l => l.fn({ eventType, table, new:n, old:o })), 10); };
   const audit = (table, op, before, after) => { if (!CAL.includes(table) && table!=='wishket_projects') return; DB.project_audit_log.push({ id:DB.project_audit_log.length+1, at:iso(), table_name:table, op, row_pk:(after||before).id, actor_id:actor, actor_email: actor===ME_UID?'qa@example.test':'other@example.test', before: before?JSON.parse(JSON.stringify(before)):null, after: after?JSON.parse(JSON.stringify(after)):null }); };
   const err = (code, message) => ({ data:null, error:{ code, message } });
+  // 포스트잇 트리거 흉내 (migrations/20261210120000_team_notes.sql tg_team_notes_guard 와 같은 규칙)
+  function notesGuard(next, before){
+    if (!before) { if (next.created_by !== actor) return err('42501','다른 사람 이름으로 적을 수 없습니다'); }
+    else if (actor !== before.created_by && (next.body !== before.body || !!next.pinned !== !!before.pinned)) return err('42501','내용·고정은 적은 사람만 바꿀 수 있습니다');
+    // 지운 사람은 서버가 정한다(트리거와 같게)
+    if (!next.deleted_at) next.deleted_by = null; else if (!before || !before.deleted_at) next.deleted_by = actor; else next.deleted_by = before.deleted_by;
+    if (!next.body || !String(next.body).trim() || next.body.length > 2000) return err('23514','team_notes_body_check');
+    next.pinned = !!next.pinned; next.status = next.status || 'open'; if (next.deleted_at === undefined) next.deleted_at = null;
+    if (next.status === 'open') { next.closed_at = null; next.closed_by = null; next.resolution = null; }
+    else if (!before || before.status !== next.status) { next.closed_at = iso(); next.closed_by = actor; }
+    else { next.closed_at = before.closed_at; next.closed_by = before.closed_by; }
+    if (next.resolution === undefined) next.resolution = null;
+    return null;
+  }
+  // 댓글 트리거 흉내 (tg_team_note_comments_guard): 적은 사람만 지우기, 내용은 고칠 수 없음
+  function commentGuard(next, before){
+    if (!before) { if (next.created_by !== actor) return err('42501','다른 사람 이름으로 적을 수 없습니다'); if (!next.body || !String(next.body).trim() || next.body.length > 300) return err('23514','team_note_comments_body_check'); next.deleted_at = null; return null; }
+    if (next.body !== before.body || next.note_id !== before.note_id) return err('42501','댓글은 고칠 수 없습니다');
+    if (actor !== before.created_by) return err('42501','댓글은 적은 사람만 지울 수 있습니다');
+    delete next.updated_at; delete next.updated_by; return null;
+  }
   function check(table, row, selfId){
     if (table==='team_leaves' && !row.deleted_at) {
       if (row.to_date < row.from_date) return err('23514','tl_range');
@@ -118,7 +163,7 @@
     constructor(t){ this.t=t; this.f=[]; this.op='select'; this._order=null; this._limit=null; }
     select(){ if (this.op==='select') this.op='select'; return this; }
     eq(c,v){ this.f.push(r => r[c]===v); return this; } neq(c,v){ this.f.push(r => r[c]!==v); return this; }
-    is(c,v){ this.f.push(r => (r[c]??null)===v); return this; } in(c,vs){ this.f.push(r => vs.includes(r[c])); return this; }
+    is(c,v){ this.f.push(r => (r[c]??null)===v); return this; } not(c,op,v){ if (op==='is') this.f.push(r => (r[c]??null)!==v); else this.f.push(r => r[c]!==v); return this; } in(c,vs){ this.f.push(r => vs.includes(r[c])); return this; }
     gte(c,v){ this.f.push(r => r[c]>=v); return this; } lte(c,v){ this.f.push(r => r[c]<=v); return this; }
     or(expr){ this.f.push(logic('or', expr)); this._or=expr; return this; }
     order(c,o){ (this._orders ||= []).push([c, o?.ascending!==false]); return this; } limit(n){ this._limit=n; return this; }
@@ -143,11 +188,13 @@
           if (ex) { const before = { ...ex }; const next = { ...ex, ...v, updated_at:iso(), updated_by:actor }; const c = check(t, next, ex.id); if (c && c!=='dup') return c; Object.assign(ex, next); audit(t,'UPDATE',before,ex); out.push(ex); emit(t,'UPDATE',ex,before); continue; }
           const row = { id:uuid(), created_at:iso(), updated_at:iso(), created_by:actor, updated_by:actor, exdates:t==='calendar_events'?[]:undefined, ...v };
           const c = check(t, row, row.id); if (c==='dup') return err('23505','duplicate key'); if (c) return c;
+          if (t==='team_notes') { const g = notesGuard(row, null); if (g) return g; }
+          if (t==='team_note_comments') { const g = commentGuard(row, null); if (g) return g; }
           rows.push(row); audit(t,'INSERT',null,row); out.push(row); emit(t,'INSERT',row);
         }
         return { data: JSON.parse(JSON.stringify(out)), error:null };
       }
-      if (this.op==='update') { const hit = rows.filter(match); for (const r of hit) { const before={...r}; const next = { ...r, ...this.v, updated_at:iso(), updated_by:actor }; const c = check(t, next, r.id); if (c==='dup') return err('23505','duplicate key'); if (c) return c; Object.assign(r, next); audit(t,'UPDATE',before,r); emit(t,'UPDATE',r,before); } return { data:hit, error:null }; }
+      if (this.op==='update') { const hit = rows.filter(match); for (const r of hit) { const before={...r}; const next = { ...r, ...this.v, updated_at:iso(), updated_by:actor }; const c = check(t, next, r.id); if (c==='dup') return err('23505','duplicate key'); if (c) return c; if (t==='team_notes') { const g = notesGuard(next, before); if (g) return g; } if (t==='team_note_comments') { const g = commentGuard(next, before); if (g) return g; } Object.assign(r, next); audit(t,'UPDATE',before,r); emit(t,'UPDATE',r,before); } return { data:hit, error:null }; }
       if (this.op==='delete') { const hit = rows.filter(match); DB[t] = rows.filter(r => !match(r)); hit.forEach(r => { audit(t,'DELETE',r,null); emit(t,'DELETE',null,r); }); return { data:hit, error:null }; }
     }
   }
@@ -201,5 +248,5 @@
     auth: { getSession: async () => ({ data:{ session: sessionOf() } }), onAuthStateChange: () => ({ data:{ subscription:{ unsubscribe(){} } } }), signOut: async () => ({}) },
   }) };
   // 테스트에서 다른 사람이 바꾼 상황을 만들 때 쓰는 손잡이
-  window.__mock = { restored, save, DB, M1, M2, M3, day, wday, nextDow, asOther(fn){ const prev = actor; actor = '33333333-3333-3333-3333-333333333333'; try { return fn(); } finally { actor = prev; } }, emit };
+  window.__mock = { restored, save, DB, M1, M2, M3, day, wday, nextDow, asOther(fn, uid = '33333333-3333-3333-3333-333333333333'){ const prev = actor; actor = uid; try { return fn(); } finally { actor = prev; } }, from: t => new Q(t), emit };
 })();
