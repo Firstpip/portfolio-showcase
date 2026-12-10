@@ -37,6 +37,7 @@
     team_work_overrides: [], member_work_overrides: [], team_leaves: [], calendar_events: [],
     calendar_holidays: [{ holiday_date:'2026-10-03', name:'개천절' }, { holiday_date:'2026-10-05', name:'대체공휴일' }, { holiday_date:'2026-10-09', name:'한글날' }, { holiday_date:'2026-12-25', name:'성탄절' }, { holiday_date:'2027-01-01', name:'신정' }, { holiday_date:'2027-02-06', name:'설날 연휴' }, { holiday_date:'2027-02-07', name:'설날' }, { holiday_date:'2027-02-08', name:'설날 연휴' }, { holiday_date:'2027-02-09', name:'대체공휴일 (설날)' }, { holiday_date:'2027-03-01', name:'삼일절' }, { holiday_date:'2027-05-01', name:'노동절' }, { holiday_date:'2027-05-03', name:'대체공휴일 (노동절)' }, { holiday_date:'2027-05-05', name:'어린이날' }, { holiday_date:'2027-05-13', name:'부처님오신날' }, { holiday_date:'2027-06-06', name:'현충일' }, { holiday_date:'2027-07-17', name:'제헌절' }, { holiday_date:'2027-07-19', name:'대체공휴일 (제헌절)' }, { holiday_date:'2027-08-15', name:'광복절' }, { holiday_date:'2027-08-16', name:'대체공휴일 (광복절)' }, { holiday_date:'2027-09-14', name:'추석 연휴' }, { holiday_date:'2027-09-15', name:'추석' }, { holiday_date:'2027-09-16', name:'추석 연휴' }, { holiday_date:'2027-10-03', name:'개천절' }, { holiday_date:'2027-10-04', name:'대체공휴일 (개천절)' }, { holiday_date:'2027-10-09', name:'한글날' }, { holiday_date:'2027-10-11', name:'대체공휴일 (한글날)' }, { holiday_date:'2027-12-25', name:'성탄절' }, { holiday_date:'2027-12-27', name:'대체공휴일 (성탄절)' }],
     project_audit_log: [],
+    team_note_meetings: [],   // 포스트잇 모아 보기 한 번(알림 묶기, 2026-12-11)
     // 포스트잇(2026-12-10) — 가상 이름·내용. U1=김가람, ME=이나래, U3=박다온
     team_notes: (() => { const U1='22222222-2222-2222-2222-222222222222', U3='33333333-3333-3333-3333-333333333333';
       const ago = m => new Date(Date.now() - m*60000).toISOString();
@@ -141,7 +142,7 @@
     if (!next.deleted_at) next.deleted_by = null; else if (!before || !before.deleted_at) next.deleted_by = actor; else next.deleted_by = before.deleted_by;
     if (!next.body || !String(next.body).trim() || next.body.length > 2000) return err('23514','team_notes_body_check');
     next.pinned = !!next.pinned; next.status = next.status || 'open'; if (next.deleted_at === undefined) next.deleted_at = null;
-    if (next.status === 'open') { next.closed_at = null; next.closed_by = null; next.resolution = null; }
+    if (next.status === 'open') { next.closed_at = null; next.closed_by = null; next.resolution = null; next.meeting_id = null; }
     else if (!before || before.status !== next.status) { next.closed_at = iso(); next.closed_by = actor; }
     else { next.closed_at = before.closed_at; next.closed_by = before.closed_by; }
     if (next.resolution === undefined) next.resolution = null;
@@ -205,7 +206,7 @@
           if (t==='team_note_comments') { const g = commentGuard(row, null); if (g) return g; }
           rows.push(row); audit(t,'INSERT',null,row); out.push(row); emit(t,'INSERT',row);
         }
-        return { data: JSON.parse(JSON.stringify(out)), error:null };
+        return { data: JSON.parse(JSON.stringify(this._single ? out[0] || null : out)), error:null };   // .single() 이면 한 행(실제 서버와 같게)
       }
       if (this.op==='update') { const hit = rows.filter(match); for (const r of hit) { const before={...r}; const next = { ...r, ...this.v, updated_at:iso(), updated_by:actor }; const c = check(t, next, r.id); if (c==='dup') return err('23505','duplicate key'); if (c) return c; if (t==='team_notes') { const g = notesGuard(next, before); if (g) return g; } if (t==='team_note_comments') { const g = commentGuard(next, before); if (g) return g; } Object.assign(r, next); audit(t,'UPDATE',before,r); emit(t,'UPDATE',r,before); } return { data:hit, error:null }; }
       if (this.op==='delete') { const hit = rows.filter(match); DB[t] = rows.filter(r => !match(r)); hit.forEach(r => { audit(t,'DELETE',r,null); emit(t,'DELETE',null,r); }); return { data:hit, error:null }; }
@@ -220,7 +221,7 @@
         const me = DB.team_members.find(m => m.user_id === actor);
         let r = T.find(x => x.endpoint === args.p_endpoint);
         if (r && r.user_id !== actor) { DB.push_subscriptions = T.filter(x => x !== r); r = null; }
-        if (!r) { r = { id:uuid(), user_id:actor, endpoint:args.p_endpoint, lead_minutes:30, morning_brief:true, change_alerts:true, fail_count:0, created_at:iso() }; DB.push_subscriptions.push(r); }
+        if (!r) { r = { id:uuid(), user_id:actor, endpoint:args.p_endpoint, lead_minutes:30, morning_brief:true, change_alerts:true, notes_alerts:true, fail_count:0, created_at:iso() }; DB.push_subscriptions.push(r); }
         Object.assign(r, { member_id: me?.id || null, p256dh:args.p_p256dh, auth:args.p_auth, platform:args.p_platform, user_agent:args.p_user_agent, updated_at:iso() });
         return { data: JSON.parse(JSON.stringify(r)), error:null };
       }

@@ -1,7 +1,8 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
-import { addDay, isStaleSub, kstKey, planNotifications, pushOutcome, type PushOutcome, type Snapshot } from "./plan.ts";
+import { addDay, isStaleSub, kstKey, kstMin, planNotifications, pushOutcome, type PushOutcome, type Snapshot } from "./plan.ts";
+import { buildNoteAlerts, noteAlertItems, NOTES_LOOKBACK_MS } from "./notes.ts";
 
 // 사내 캘린더 웹 푸시 (2026-10-30)
 //   - pg_cron 이 5분마다 {source:'cron'} 으로 부른다 → 지금 보낼 알림을 계산해 보낸다(근무일 오후 다음 근무일 안내·변경 알림).
@@ -38,7 +39,8 @@ const cors = (origin: string | null) => ({
 const json = (o: unknown, status: number, origin: string | null) =>
   new Response(JSON.stringify(o), { status, headers: { ...cors(origin), "Content-Type": "application/json" } });
 
-type SubRow = { id: string; endpoint: string; p256dh: string; auth: string; member_id: string | null; lead_minutes: number; morning_brief: boolean; change_alerts: boolean; fail_count: number; last_sent_at: string | null };
+type SubRow = { id: string; endpoint: string; p256dh: string; auth: string; member_id: string | null; lead_minutes: number; morning_brief: boolean; change_alerts: boolean; notes_alerts?: boolean; fail_count: number; last_sent_at: string | null };
+const SUB_COLS = "id,endpoint,p256dh,auth,member_id,lead_minutes,morning_brief,change_alerts,notes_alerts,fail_count,last_sent_at";
 type Payload = { title: string; body: string; url: string; tag: string };
 
 // 구독 1개에 1건 전송. 결과는 pushOutcome(plan.ts) 참고. status 는 기록용
@@ -116,11 +118,45 @@ async function readAudit(cursor: number) {
   return out;
 }
 
+// 포스트잇 알림(2026-12-11, 판단은 notes.ts): 최근 3일 상태를 읽어 보낼 항목을 고르고, 항목 키를 잡은 것만 묶어 보낸다.
+//   밤(22:00~07:30)에는 고르지도 잡지도 않는다 → 아침 첫 실행에 한꺼번에. 표가 없거나 읽기에 실패해도 캘린더 알림은 그대로 간다.
+type NoteSend = { key: string; member: string; title: string; body: string; url: string; tag: string };
+async function planNotesAlerts(members: { id: string; name: string; user_id: string | null }[], now: number): Promise<{ alerts: NoteSend[]; items: number; error?: string }> {
+  try {
+    // 이 기능을 켠 시각 — 처음 실행 때(밤이어도) 지금으로 잡아, 그 전 일(지난 사흘 치)은 알리지 않는다
+    let on = (await getState<{ at: number }>("notes_since"))?.at;
+    if (on == null) { on = now; await setState("notes_since", { at: on }); }
+    const m = kstMin(now);
+    if (m >= 22 * 60 || m < 7 * 60 + 30) return { alerts: [], items: 0 };
+    const since = new Date(now - NOTES_LOOKBACK_MS).toISOString();
+    const cols = "id,body,created_by,visibility,status,resolution,closed_at,closed_by,deleted_at,deleted_by,meeting_id";
+    const [notes, comments, meetings] = await Promise.all([
+      must<any[]>(sb.from("team_notes").select(cols).or(`closed_at.gte.${since},deleted_at.gte.${since}`)),
+      must<any[]>(sb.from("team_note_comments").select("id,note_id,body,created_by,created_at,deleted_at").gte("created_at", since)),
+      must<any[]>(sb.from("team_note_meetings").select("id,started_by,started_at,ended_at,alive_at").gte("started_at", new Date(now - NOTES_LOOKBACK_MS - 864e5).toISOString())),
+    ]);
+    const have = new Set(notes.map((n) => n.id));
+    const missing = [...new Set(comments.map((c) => c.note_id).filter((id) => !have.has(id)))];
+    if (missing.length) notes.push(...await must<any[]>(sb.from("team_notes").select(cols).in("id", missing)));
+    const items = noteAlertItems({ members, notes, comments, meetings, since: on }, now);
+    if (!items.length) return { alerts: [], items: 0 };
+    // 키를 먼저 잡는다 — 잡힌(처음인) 항목만 이번에 보낸다(동시 실행·재실행에도 한 번)
+    const got = await must<{ key: string }[]>(sb.from("push_sent").upsert(items.map((x) => ({ key: x.key })), { onConflict: "key", ignoreDuplicates: true }).select("key"));
+    const claimed = new Set(got.map((r) => r.key));
+    // 이미 알린 항목이 있는 모아 보기 → 이번 것은 'N건 더 완료'
+    const prior = new Set(items.filter((x) => x.meeting && !claimed.has(x.key)).map((x) => `${x.member}|${x.meeting}`));
+    return { alerts: buildNoteAlerts(items.filter((x) => claimed.has(x.key)), members, prior), items: claimed.size };
+  } catch (e) {
+    console.warn("포스트잇 알림 판단 실패:", (e as Error)?.message || e);
+    return { alerts: [], items: 0, error: "notes" };
+  }
+}
+
 async function runScheduled() {
   const now = Date.now(), today = kstKey(now);
   if (!(await acquireRun(now))) return { skipped: "busy" };
   const fails: FailMap = new Map();
-  const subs = await must<SubRow[]>(sb.from("push_subscriptions").select("id,endpoint,p256dh,auth,member_id,lead_minutes,morning_brief,change_alerts,fail_count,last_sent_at"));
+  const subs = await must<SubRow[]>(sb.from("push_subscriptions").select(SUB_COLS));
   // 감사 로그 처리 위치. 처음 실행이면 지금 위치로 잡고(과거 변경을 한꺼번에 보내지 않게) 넘어간다.
   let cursor: number | null = (await getState<{ id: number }>("audit_cursor"))?.id ?? null;
   if (cursor === null) {
@@ -176,9 +212,15 @@ async function runScheduled() {
   // 키를 잡은 알림은 보내기 전에 대기열에 먼저 적어 둔다 — 보내는 도중 함수가 죽어도 다음 실행이 다시 보낸다
   //   (전엔 키만 잡고 죽으면 그 알림은 영영 빠졌다. 지금은 드물게 두 번 갈 수는 있어도 빠지지는 않는다)
   const todo = notes.filter((n) => claimed.has(n.key)).map((n) => ({
-    n, payload: { title: n.title, body: n.body, url: n.url, tag: n.tag },
+    n: { ttl: n.ttl, urgency: n.urgency }, payload: { title: n.title, body: n.body, url: n.url, tag: n.tag },
     targets: subs.filter((s) => s.member_id === n.member && (n.kind === "brief" ? s.morning_brief : s.change_alerts)),
   })).filter((t) => t.targets.length);
+  // 포스트잇 알림 — 기기의 '포스트잇 알림'(notes_alerts)이 켜진 곳으로, 사흘 안에
+  const na = await planNotesAlerts(snap.members, now);
+  for (const a of na.alerts) {
+    const targets = subs.filter((s) => s.member_id === a.member && s.notes_alerts !== false);
+    if (targets.length) todo.push({ n: { ttl: 3 * 86400, urgency: "normal" as const }, payload: { title: a.title, body: a.body, url: a.url, tag: a.tag }, targets });
+  }
   if (todo.length) await setState("retry_queue", [...queue, ...todo.map((t) => ({ subs: t.targets.map((x) => x.id), p: t.payload, ttl: t.n.ttl, urgency: t.n.urgency, until: now + t.n.ttl * 1000, tries: 0 }))]);
   for (const t of todo) {
     const r = await deliver(t.targets, t.payload, t.n.ttl, t.n.urgency, fails);
@@ -188,7 +230,7 @@ async function runScheduled() {
   await setState("retry_queue", queue);
   if (nextCursor !== null && nextCursor > cursor) await setState("audit_cursor", { id: nextCursor });
   await sb.from("push_sent").delete().lt("sent_at", new Date(now - SENT_KEEP_DAYS * 864e5).toISOString());
-  const result = { planned: notes.length, claimed: claimed.size, sent, failed, rejected, retried, queued: queue.length, subs: subs.length, cursor: Math.max(cursor, nextCursor ?? 0) };
+  const result = { planned: notes.length, claimed: claimed.size, notes_items: na.items, notes_alerts: na.alerts.length, ...(na.error ? { notes_error: na.error } : {}), sent, failed, rejected, retried, queued: queue.length, subs: subs.length, cursor: Math.max(cursor, nextCursor ?? 0) };
   // 마지막 실행 기록 — 알림 설정 창이 'n분 전 정상 실행'을 보여 주고, 오래 멈추면 경고한다 (calendar_push_status RPC)
   await setState("heartbeat", { at: new Date(now).toISOString(), ...result });
   return result;
@@ -206,7 +248,7 @@ Deno.serve(async (req) => {
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       const { data: u } = await sb.auth.getUser(token);
       if (!u?.user) return json({ error: "로그인이 필요합니다" }, 401, origin);
-      let q = sb.from("push_subscriptions").select("id,endpoint,p256dh,auth,member_id,lead_minutes,morning_brief,change_alerts,fail_count,last_sent_at").eq("user_id", u.user.id);
+      let q = sb.from("push_subscriptions").select(SUB_COLS).eq("user_id", u.user.id);
       if (typeof body.endpoint === "string") q = q.eq("endpoint", body.endpoint);
       const subs = await must<SubRow[]>(q);
       if (!subs.length) return json({ sent: 0, failed: 0, error: "등록된 기기가 없습니다" }, 404, origin);

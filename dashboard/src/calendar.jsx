@@ -1443,7 +1443,7 @@ function mountCalendar(root, ctx) {
   async function openPush(){
     const env = pushEnv();
     const head = `<h2>알림 설정<button class="x" aria-label="닫기">✕</button></h2>`;
-    const what = `<div class="hint" style="margin-bottom:.9rem">받는 알림: 근무일 저녁 6시 다음 근무일 안내(내가 갈 곳·내 일정·팀원 모두의 근무지), 다음 근무일까지의 팀·팀원 근무지와 휴가가 바뀌었을 때, 남이 내 근무지·휴가·일정을 바꿨을 때(날짜 상관없이). 바꾼 사람에겐 가지 않고, 밤 10시~아침 7시 30분 변경은 아침에 옵니다.</div>`;
+    const what = `<div class="hint" style="margin-bottom:.9rem">받는 알림: 근무일 저녁 6시 다음 근무일 안내(내가 갈 곳·내 일정·팀원 모두의 근무지), 다음 근무일까지의 팀·팀원 근무지와 휴가가 바뀌었을 때, 남이 내 근무지·휴가·일정을 바꿨을 때(날짜 상관없이), 내 포스트잇에 남이 댓글을 달거나 완료·삭제했을 때. 바꾼 사람에겐 가지 않고, 밤 10시~아침 7시 30분 변경은 아침에 옵니다.</div>`;
     const stat = (c, t) => `<div class="pstat" style="--c:${c}"><i></i>${t}</div>`;
     let body;
     if (env.ios && !env.standalone) {
@@ -1466,6 +1466,7 @@ function mountCalendar(root, ctx) {
         body = stat('var(--green)', '이 기기에서 알림을 받고 있어요') + `
           <div class="fld"><label class="ck"><input type="checkbox" id="p-brief" ${pushRow.morning_brief?'checked':''}>저녁 6시 다음 근무일 안내 <small style="color:var(--text2)">· 근무일마다 내가 갈 곳·내 일정·팀원 모두의 근무지 (안내 뒤 바뀌면 변경 알림)</small></label></div>
           <div class="fld"><label class="ck"><input type="checkbox" id="p-change" ${pushRow.change_alerts?'checked':''}>근무지·휴가·내 일정 변경 알림 <small style="color:var(--text2)">· 다음 근무일까지의 팀·팀원 근무지와 휴가, 남이 바꾼 내 근무지·휴가·일정 · 밤 10시~아침 7시 30분 변경은 아침에</small></label></div>
+          <div class="fld"><label class="ck"><input type="checkbox" id="p-notes" ${pushRow.notes_alerts!==false?'checked':''}>포스트잇 알림 <small style="color:var(--text2)">· 내 포스트잇에 남이 댓글을 달거나 완료·삭제했을 때 (모아 보기로 완료된 것은 끝난 뒤 한 번에) · 밤에는 아침에</small></label></div>
           <div class="hint">${pushRow.last_sent_at ? `이 기기가 마지막으로 받은 알림: <b>${esc(fmtAt(toKst(pushRow.last_sent_at)))}</b> · ` : '이 기기는 아직 받은 알림이 없어요 · '}다음 근무일 안내는 근무일 저녁 6시에 옵니다. 안 오면 '테스트 알림'으로 확인하세요.</div>
           <div class="hint">설정은 기기마다 따로입니다. 다른 기기에서도 받으려면 그 기기에서 켜 주세요.</div>
           <div class="actions"><button class="btn" id="p-test">테스트 알림</button><button class="btn danger" id="p-off">이 기기 알림 끄기</button></div>`;
@@ -1486,6 +1487,7 @@ function mountCalendar(root, ctx) {
     if (q('p-test')) q('p-test').onclick = testPush;
     if (q('p-brief')) q('p-brief').onchange = e => setPushPref({ morning_brief:e.target.checked });
     if (q('p-change')) q('p-change').onchange = e => setPushPref({ change_alerts:e.target.checked });
+    if (q('p-notes')) q('p-notes').onchange = e => setPushPref({ notes_alerts:e.target.checked });
   }
   $('btn-push').onclick = () => openPush();
   // ───────── 설정: 팀 주간 근무 패턴 ─────────

@@ -652,7 +652,7 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
 }
 
 // ───────── 모아 보기 (회의) ─────────
-function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit }) {
+function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, meetingId }) {
   const byId = useMemoN(() => new Map(notes.map(n => [n.id, n])), [notes]);
   const startedAt = useRefN(new Date().toISOString());
   const [queue, setQueue] = useStateN(() => meetingQueue(notes));
@@ -686,7 +686,7 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit }) 
   const act = async (status) => {
     if (busy || !note) return;
     setBusy(true);
-    const ok = await onClose(note, status, res, { quiet:true });
+    const ok = await onClose(note, status, res, { quiet:true, meetingId: await meetingId?.() });
     setBusy(false);
     if (!ok) return;
     setTally(t => ({ ...t, [status]: t[status] + 1 }));
@@ -820,6 +820,26 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   useEffectN(() => { const pop = () => { if (!history.state?.fpnMeeting) setMeeting0(false); }; window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop); }, []);
   const [fClosed, setFClosed] = useStateN(NO_FILTER);
   const [fTrash, setFTrash] = useStateN(NO_FILTER);
+  // 모아 보기 한 번 = team_note_meetings 한 줄(알림 묶기, 2026-12-11). 첫 완료 때 만들고 닫을 때 끝냄 표시.
+  //   만들기에 실패하면 모아 보기 없이 완료한다(그러면 알림이 한 건씩 간다).
+  //   열려 있는 동안 1분마다(그리고 화면에 돌아올 때) '진행 중'을 남긴다 — 서버는 이것이 5분 끊기거나 끝냄 표시가 있어야 알림을 보낸다
+  //   (한 장을 오래 이야기해도 쪼개지지 않게, 앱을 그냥 꺼도 가게). 판단은 supabase/functions/calendar-push/notes.ts.
+  const meetRef = useRefN(null);                     // Promise<id|null> | null
+  const meetingId = useCallbackN(() => (meetRef.current ||= sb.from('team_note_meetings').insert({}).select('id').single()
+    .then(({ data, error }) => { if (error) { console.warn('모아 보기 기록 실패:', error); return null; } return data.id; })), [sb]);
+  const endMeeting = useCallbackN(() => { const pr = meetRef.current; meetRef.current = null;
+    pr?.then(id => id && sb.from('team_note_meetings').update({ ended_at:new Date().toISOString() }).eq('id', id).then(({ error }) => { if (error) console.warn('모아 보기 끝냄 실패:', error); })); }, [sb]);
+  useEffectN(() => { if (!meeting) endMeeting(); }, [meeting]);
+  useEffectN(() => {
+    if (!meeting) return;
+    const ping = () => meetRef.current?.then(id => id && sb.from('team_note_meetings').update({ alive_at:new Date().toISOString() }).eq('id', id)
+      .then(({ error }) => { if (error) console.warn('모아 보기 진행 표시 실패:', error); }));
+    const vis = () => { if (document.visibilityState === 'visible') ping(); };
+    const iv = setInterval(ping, 60_000);
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', vis); };
+  }, [meeting, sb]);
+  useEffectN(() => { window.addEventListener('pagehide', endMeeting); return () => { window.removeEventListener('pagehide', endMeeting); endMeeting(); }; }, [endMeeting]);
   const [zoom, setZoom0] = useStateN(null);          // { id, focus }
   const setZoom = z => {
     if (z) { if (!history.state?.fpnZoom) { try { history.pushState({ ...(history.state || {}), fpnZoom:1 }, ''); } catch {} } setZoom0(z); }
@@ -915,9 +935,9 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
     return true;
   };
   // 완료: 아직 붙어 있을 때만 — 같은 회의에서 두 사람이 동시에 눌러도 먼저 누른 쪽만 남는다
-  const close = async (note, status, resolution, { quiet } = {}) => {
+  const close = async (note, status, resolution, { quiet, meetingId } = {}) => {
     const r = (resolution || '').trim().slice(0, MAX_RESOLUTION) || null;
-    const { data, error } = await sb.from(T).update({ status, resolution:r }).eq('id', note.id).eq('status', 'open').select();
+    const { data, error } = await sb.from(T).update(meetingId ? { status, resolution:r, meeting_id:meetingId } : { status, resolution:r }).eq('id', note.id).eq('status', 'open').select();
     if (error) return fail('닫지 못했어요', error);
     if (!data?.[0]) {
       const { data:cur } = await sb.from(T).select('*').eq('id', note.id).maybeSingle();
@@ -957,6 +977,20 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   // 지금 보드(공유/개인)의 것만. 모아 보기는 공유 보드에서만 연다.
   const inScope = useCallbackN(n => isPrivate(n) === (scope === 'private'), [scope]);
   const live = useMemoN(() => (notes || []).filter(n => !n.deleted_at && inScope(n)), [notes, inScope]);
+  const [link, setLink] = useStateN(null);
+  useEffectN(() => {
+    const read = () => { const m = location.hash.match(/^#notes\?(.+)$/); if (!m) return;
+      const q = new URLSearchParams(m[1]); setLink({ n:q.get('n'), v:q.get('v'), t:Date.now() });
+      try { history.replaceState(history.state, '', location.pathname + location.search + '#notes'); } catch {} };
+    read(); window.addEventListener('hashchange', read); return () => window.removeEventListener('hashchange', read);
+  }, []);
+  useEffectN(() => {
+    if (!link || !notes) return;
+    setLink(null); setWho(''); setMeeting0(false);
+    const n = link.n && notes.find(x => x.id === link.n);
+    if (n) { setScope(isPrivate(n) ? 'private' : 'team'); setView(n.deleted_at ? 'trash' : n.status === 'open' ? 'open' : 'closed'); setZoom({ id:n.id }); }
+    else { setScope('team'); setView(link.v === 'closed' ? 'closed' : 'open'); if (link.n) toast?.('볼 수 없는 포스트잇이에요', 'info'); }
+  }, [link, notes]);
   const cmap = useMemoN(() => commentsByNote(comments), [comments]);
   const NONE = useMemoN(() => [], []);
   const commentsOf = useCallbackN(id => cmap.get(id) || NONE, [cmap, NONE]);
@@ -1121,7 +1155,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
       {zNote && ReactDOM.createPortal(<NoteModal note={zNote} member={memberOf(zNote.created_by)} mine={isMine(zNote, userId)} comments={commentsOf(zNote.id)}
         memberOf={memberOf} userId={userId} now={now} focus={zoom.focus}
         onExit={() => setZoom(null)} onClose={close} onEdit={edit} onPin={pin} onDelete={del} onComment={comment} onUncomment={uncomment} onVisibility={setVisibility} />, document.body)}
-      {meeting && ReactDOM.createPortal(<MeetingMode notes={notes} commentsOf={commentsOf} memberOf={memberOf} me={userId} now={now} onClose={close} onExit={() => setMeeting(false)} />, document.body)}
+      {meeting && ReactDOM.createPortal(<MeetingMode notes={notes} commentsOf={commentsOf} memberOf={memberOf} me={userId} now={now} onClose={close} meetingId={meetingId} onExit={() => setMeeting(false)} />, document.body)}
       {composerOff && !undo && !meeting && !setupNeeded && matchMedia('(max-width: 640px)').matches && ReactDOM.createPortal(
         <button type="button" className="fpn-fab" onClick={() => { const t = composerRef.current?.querySelector('textarea'); t?.focus({ preventScroll:true }); composerRef.current?.scrollIntoView({ behavior:'smooth', block:'center' }); }}>＋ 붙이기</button>, document.body)}
       {undo && ReactDOM.createPortal(<div className="fpn-undo" role="status">{undo.text}<button type="button" onClick={() => { const f = undo.fn; clearTimeout(undoT.current); setUndo(null); f(); }}>되돌리기</button></div>, document.body)}
