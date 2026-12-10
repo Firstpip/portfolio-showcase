@@ -127,8 +127,9 @@ const TABLE   = "wishket_projects";
 // 통째로 날아가면 안 된다(예: in_progress=개발 중, won=계약 논의 중). 과거에 개발중 프로젝트가
 // 실수로 삭제·캐스케이드된 사고가 있어, 삭제 직전 current_status를 확인해 보호한다.
 // 안전 삭제 가능: generated / applied / interview / meeting_done / lost.
-// 대시보드 QuickAddModal 의 SLUG_RE 와 동일 규칙
-const SLUG_RE = /^\d{6}_[a-z0-9]+(-[a-z0-9]+)*$/;
+// 대시보드 QuickAddModal 의 SLUG_RE 규칙 + 끝의 `_<공고번호>`(2026-12-10): 이름이 겹친 다른 공고는 자동화가 `_<id>` 를 붙인다
+//   (wishket-portfolio-system Step 0.5). 이 접미사를 거절해 261008_animal-rescue-website_158999 의 정리 삭제가 10-26부터 400 으로 23번 실패했다.
+const SLUG_RE = /^\d{6}_[a-z0-9]+(-[a-z0-9]+)*(_\d+)?$/;
 // 2026-04 이전 등록분: 날짜 접두어 없는 kebab. DB row 존재 시에만 허용 (아래 핸들러 참고)
 const LEGACY_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // 슬러그와 무관하게 절대 지우면 안 되는 루트 엔트리
