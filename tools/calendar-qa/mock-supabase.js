@@ -40,7 +40,7 @@
     // 포스트잇(2026-12-10) — 가상 이름·내용. U1=김가람, ME=이나래, U3=박다온
     team_notes: (() => { const U1='22222222-2222-2222-2222-222222222222', U3='33333333-3333-3333-3333-333333333333';
       const ago = m => new Date(Date.now() - m*60000).toISOString();
-      const n = (body, by, mAgo, o = {}) => ({ id:uuid(), body, created_by:by, updated_by:by, created_at:ago(mAgo), updated_at:ago(mAgo), pinned:false, status:'open', resolution:null, closed_at:null, closed_by:null, deleted_at:null, deleted_by:null, ...o });
+      const n = (body, by, mAgo, o = {}) => ({ id:uuid(), body, created_by:by, updated_by:by, created_at:ago(mAgo), updated_at:ago(mAgo), pinned:false, status:'open', resolution:null, closed_at:null, closed_by:null, deleted_at:null, deleted_by:null, visibility:'team', shared_at:ago(mAgo), ...o });
       return [
         n('공용 디자인 파일: https://www.figma.com/files/team/0000/example\n회의실 예약은 지점 앱에서 (시청역 3층 B룸이 제일 조용함)', ME_UID, 60*24*30, { pinned:true }),
         n('견적 산출 기준 다시 볼 것 — 지난달부터 미팅 잡히는 비율이 줄었음', U1, 60*24*20, { id:'note-quote' }),
@@ -52,6 +52,9 @@
         n('사무실 공기청정기 필터 교체 주기 정하기', U3, 60*24*9, { deleted_at:ago(60*24*2), deleted_by:U3, updated_by:U3 }),
         n('지난주 회의 메모 링크 모음', ME_UID, 60*24*12, { status:'done', closed_at:ago(60*24*10), closed_by:ME_UID, deleted_at:ago(60*24*3), deleted_by:U1 }),
         n('주간 회의 따로 잡을지', U3, 60*24*6, { status:'done', resolution:null, closed_at:ago(60*20 + 5), closed_by:U1 }),
+        // 나만 보기(2026-12-11): 적은 사람에게만 내려온다(아래 select 의 RLS 흉내)
+        n('제안서 초안 목차 다시 짜기 — 정리되면 팀에 공유', ME_UID, 60*5, { id:'note-mine-private', visibility:'private', shared_at:null }),
+        n('박다온 개인 메모 — 이나래에게 보이면 안 됨', U3, 60*3, { id:'note-other-private', visibility:'private', shared_at:null }),
       ]; })(),
     team_note_comments: (() => { const U1='22222222-2222-2222-2222-222222222222', U3='33333333-3333-3333-3333-333333333333';
       const ago = m => new Date(Date.now() - m*60000).toISOString();
@@ -126,7 +129,14 @@
   // 포스트잇 트리거 흉내 (migrations/20261210120000_team_notes.sql tg_team_notes_guard 와 같은 규칙)
   function notesGuard(next, before){
     if (!before) { if (next.created_by !== actor) return err('42501','다른 사람 이름으로 적을 수 없습니다'); }
-    else if (actor !== before.created_by && (next.body !== before.body || !!next.pinned !== !!before.pinned)) return err('42501','내용·고정은 적은 사람만 바꿀 수 있습니다');
+    else if (actor !== before.created_by && (next.body !== before.body || !!next.pinned !== !!before.pinned || (next.visibility||'team') !== (before.visibility||'team'))) return err('42501','내용·고정·공개 범위는 적은 사람만 바꿀 수 있습니다');
+    // 공개 범위(migrations/20261211120000_team_notes_private.sql): 팀→나만은 남 댓글 없을 때만, shared_at 은 서버가 정함
+    next.visibility = next.visibility || 'team';
+    if (!before) next.shared_at = next.visibility === 'team' ? iso() : null;
+    else if (next.visibility !== (before.visibility||'team')) {
+      if (next.visibility === 'private' && DB.team_note_comments.some(c => c.note_id === before.id && !c.deleted_at && c.created_by !== before.created_by)) return err('42501','다른 사람이 댓글을 단 포스트잇은 나만 보기로 바꿀 수 없습니다');
+      next.shared_at = next.visibility === 'team' ? iso() : null;
+    } else next.shared_at = before.shared_at;
     // 지운 사람은 서버가 정한다(트리거와 같게)
     if (!next.deleted_at) next.deleted_by = null; else if (!before || !before.deleted_at) next.deleted_by = actor; else next.deleted_by = before.deleted_by;
     if (!next.body || !String(next.body).trim() || next.body.length > 2000) return err('23514','team_notes_body_check');
@@ -177,7 +187,10 @@
     then(res, rej){ const lat = this.op==='select' ? Number(QS.get('lat')||0) : 0; return (lat ? new Promise(r => setTimeout(r, lat)) : Promise.resolve()).then(() => this.exec()).then(res, rej); }
     exec(){
       const t = this.t; if (!DB[t]) DB[t] = [];
-      const rows = DB[t]; const match = r => this.f.every(f => f(r));
+      const rows = DB[t];
+      // RLS 흉내(나만 보기): 남의 개인 메모·그 댓글은 보이지도 고쳐지지도 않는다
+      const hidden = r => (t==='team_notes' && r.visibility==='private' && r.created_by!==actor) || (t==='team_note_comments' && DB.team_notes.some(n => n.id===r.note_id && n.visibility==='private' && n.created_by!==actor));
+      const match = r => !hidden(r) && this.f.every(f => f(r));
       if (this.op==='select') { (window.__mock.q ||= []).push(t); let out = rows.filter(match); if (this._orders) out = [...out].sort((x,y) => { for (const [c,a] of this._orders) { const d = (x[c]>y[c]?1:x[c]<y[c]?-1:0)*(a?1:-1); if (d) return d; } return 0; });
         // 실제 서버처럼 한 번에 최대 1000행 (limit·range 와 상관없이)
         if (this._range) out = out.slice(this._range[0], this._range[1]+1); if (this._limit) out = out.slice(0,this._limit); if (!this._single) out = out.slice(0, 1000); (window.__mock.rows ||= {})[t] = out.map(r=>r.title||r.work_date||r.from_date||r.id); return { data: JSON.parse(JSON.stringify(this._single ? out[0]||null : out)), error:null }; }

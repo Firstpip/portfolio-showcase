@@ -2,9 +2,13 @@
 //
 // 생각날 때 한 줄 붙여 두고(누가 적었는지 남음) 팀원 모두가 본다. 모여서 얘기할 때 '모아 보기'로 하나씩 정리한다.
 // 메모장 용도(공유 정보·링크)는 고정 — 모아 보기에 나오지 않는다.
+// 공유 / 개인(2026-12-11 사용자 결정): 화면 맨 위 [공유 | 개인] 탭으로 보드를 나눈다(기본 공유).
+//   개인 = 적은 사람에게만 보이는 메모(DB visibility 'private'). 탭에 따라 목록·정리된 것·휴지통·붙이기가 모두 그 보드 것.
+//   개인 보드엔 모아 보기·사람 칩이 없다. 붙인 뒤 옮기기는 메뉴 '공유하기'·'개인으로 바꾸기'(남 댓글이 없을 때만).
+//   가리는 일은 DB(RLS·감사 로그 정책, migrations/20261211120000_team_notes_private.sql)가 한다 — 화면은 표시만.
 // DB: supabase/migrations/20261210120000_team_notes.sql (본문·고정·삭제는 적은 사람만 — 트리거가 막는다)
 // 판단 코드: ./notes.mjs (notes.test.mjs 가 시험)
-import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive } from './notes.mjs';
+import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
 const { useState: useStateN, useEffect: useEffectN, useLayoutEffect: useLayoutEffectN, useRef: useRefN, useMemo: useMemoN, useCallback: useCallbackN } = React;
 
 const T = 'team_notes';
@@ -12,6 +16,7 @@ const TC = 'team_note_comments';
 // 정리된 것·휴지통은 최근 것만 읽는다(찾기도 이 안에서). 세 명이 쓰면 몇 해 치다.
 const CLOSED_LIMIT = 1000, TRASH_LIMIT = 500;
 const DRAFT_KEY = 'fp_notes_draft';
+const DRAFT_PRIV_KEY = 'fp_notes_draft:private';   // 개인 보드의 쓰던 글은 따로 — 탭을 바꿔 공유로 붙는 일이 없게
 const SEEN_KEY = uid => `fp_notes_seen:${uid}`;
 const isComposingKey = e => e.nativeEvent?.isComposing || e.keyCode === 229;   // 한글 입력 중 Enter 는 글자 확정이다
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -32,6 +37,19 @@ const NOTES_CSS = `
 .fpn .card:hover,.fpn .card:focus-within,.fpn .card.open{box-shadow:0 1px 1px rgba(0,0,0,.05),0 14px 20px -12px rgba(0,0,0,.32)}
 [data-theme="dark"] .fpn .card,:root:not([data-theme="light"]) .fpn .card{background:color-mix(in srgb,var(--pc) 13%,var(--surface));box-shadow:0 10px 16px -12px rgba(0,0,0,.7)}
 .fpn .card.new{border-color:color-mix(in srgb,var(--accent) 60%,var(--border))}
+.fpn .meta .lock,.fpn-zoom .lock{display:inline-flex;align-items:center;gap:4px;color:var(--text);font-weight:600}
+/* 화면 맨 위 [공유 | 개인] 탭(12-11 사용자 결정): PC 는 왼쪽에 알맞은 크기, 폰은 입력칸과 같은 폭 반반 */
+.fpn .scope{align-self:flex-start;display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:var(--surface2);border:1px solid var(--border)}
+.fpn .scope button{flex:0 0 auto;min-width:112px;padding:0 1.2rem;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;border-radius:9px;border:none;background:transparent;color:var(--text2);font:inherit;font-size:.95rem;cursor:pointer}
+@media (max-width:640px){
+  .fpn .scope{align-self:stretch;display:flex}
+  .fpn .scope button{flex:1 1 0;min-width:0}
+}
+.fpn .scope button:hover{color:var(--text)}
+.fpn .scope button[aria-selected=true]{background:var(--surface);color:var(--text);font-weight:700;box-shadow:0 1px 3px var(--shadow)}
+.fpn .scope button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.fpn .menu button:disabled{color:var(--text2);cursor:default;background:transparent}
+.fpn .menu .why{display:block;font-size:.72rem;color:var(--text2);margin-top:2px;font-weight:400}
 @media (prefers-reduced-motion:reduce){.fpn .card{transition:none}}
 .fpn .body{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font-size:1rem;line-height:1.6}
 .fpn .line{display:flex;align-items:flex-start;gap:4px;min-width:0}
@@ -174,6 +192,8 @@ const NOTES_CSS = `
 .fpn-zoom .menu button{display:block;width:100%;text-align:left;padding:.5rem .7rem;border:none;background:transparent;color:var(--text);font-size:.88rem;border-radius:6px;cursor:pointer}
 .fpn-zoom .menu button:hover{background:var(--surface2)}
 .fpn-zoom .menu button.danger{color:var(--red)}
+.fpn-zoom .menu button:disabled{color:var(--text2);cursor:default;background:transparent}
+.fpn-zoom .menu .why{display:block;font-size:.75rem;color:var(--text2);margin-top:2px}
 .fpn-zoom .zoom-body{font-size:1.22rem;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;min-height:6rem}
 .fpn-zoom .zoom-body a{color:var(--accent2);text-decoration:underline;text-underline-offset:2px}
 .fpn-zoom .zoom-edit{width:100%;box-sizing:border-box;font-size:1.1rem;line-height:1.6;min-height:8rem;border:1px solid var(--accent);border-radius:10px;padding:.7rem .8rem;background:var(--surface);color:var(--text);font-family:inherit;resize:none;outline:none}
@@ -204,6 +224,7 @@ const NOTES_CSS = `
   .fpn .chip.all{padding-left:.85rem}
   .fpn .seg button{min-height:38px;font-size:14px;padding:.4rem .9rem}
   .fpn .tools > button{min-height:40px;font-size:14px !important}
+  .fpn .scope button{min-height:42px;font-size:15px}
   .fpn form button{min-height:42px;font-size:15px !important}
   .fpn .menu button{min-height:44px;font-size:15px}
   .fpn .meta{font-size:13px}
@@ -249,6 +270,9 @@ const PinIcon = ({ size = 14 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
   </svg>);
+const LockIcon = ({ size = 13 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>);
 const DotsIcon = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>);
 
 function Avatar({ m, size = 20 }) {
@@ -270,26 +294,28 @@ function useAutoGrow(value, max = 320) {
 }
 
 // ───────── 붙이기 칸 ─────────
-function Composer({ onSubmit }) {
-  const [text, setText] = useStateN(() => { try { return localStorage.getItem(DRAFT_KEY) || ''; } catch { return ''; } });
+// 붙이는 곳은 지금 보는 보드(공유/개인). 쓰던 글도 보드마다 따로 남는다.
+function Composer({ onSubmit, priv }) {
+  const KEY = priv ? DRAFT_PRIV_KEY : DRAFT_KEY;
+  const [text, setText] = useStateN(() => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } });
   const [busy, setBusy] = useStateN(false);
   const ref = useAutoGrow(text, 240);
   // 적다가 앱을 닫거나 저장이 실패해도 글은 남는다
-  useEffectN(() => { try { text ? localStorage.setItem(DRAFT_KEY, text) : localStorage.removeItem(DRAFT_KEY); } catch {} }, [text]);
+  useEffectN(() => { try { text ? localStorage.setItem(KEY, text) : localStorage.removeItem(KEY); } catch {} }, [text]);
   const body = cleanBody(text), over = text.length > MAX_BODY;
   const submit = async () => {
     if (!body || over || busy) return;
     setBusy(true);
-    const ok = await onSubmit(body);
+    const ok = await onSubmit(body, priv);
     setBusy(false);
     if (ok) { setText(''); ref.current?.focus(); }
   };
   return (
-    <form onSubmit={e => { e.preventDefault(); submit(); }}
+    <form onSubmit={e => { e.preventDefault(); submit(); }} className="cmp"
       style={{ display:'flex', gap:8, alignItems:'flex-end', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:14, padding:10 }}>
       <div style={{ flex:1, minWidth:0 }}>
         <textarea ref={ref} className="field" rows={1} value={text} aria-label="포스트잇 내용"
-          placeholder="생각난 거 한 줄 적어두기" enterKeyHint={coarse() ? 'enter' : 'send'}
+          placeholder={priv ? '나만 보는 메모 적어두기' : '생각난 거 한 줄 적어두기'} enterKeyHint={coarse() ? 'enter' : 'send'}
           style={{ border:'none', background:'transparent', padding:'.45rem .4rem' }}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => {
@@ -402,7 +428,15 @@ function useWide() {
 }
 
 // ───────── 메모 한 장 ─────────
-function NoteCard({ note, member, mine, isNew, now, comments, newComment, memberOf, userId, onClose, onEdit, onPin, onDelete, onComment, onUncomment, onZoom }) {
+// 내 포스트잇 메뉴의 공개 범위 항목(카드·크게 보기 공용)
+function VisItem({ note, comments, onVisibility, done }) {
+  if (isPrivate(note)) return <button type="button" role="menuitem" onClick={() => { done(); onVisibility(note, 'team'); }}>공유하기</button>;
+  const ok = canMakePrivate(note, comments);
+  return <button type="button" role="menuitem" disabled={!ok} onClick={() => { if (!ok) return; done(); onVisibility(note, 'private'); }}>
+    개인으로 바꾸기{!ok && <span className="why">다른 사람 댓글이 있어 바꿀 수 없어요</span>}</button>;
+}
+
+function NoteCard({ note, member, mine, isNew, now, comments, newComment, memberOf, userId, onClose, onEdit, onPin, onDelete, onComment, onUncomment, onZoom, onVisibility }) {
   const [menu, setMenu] = useStateN(false);
   const [mode, setMode] = useStateN(null);          // null | 'edit' | 'close'
   const [draft, setDraft] = useStateN('');
@@ -438,9 +472,10 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
   const run = async fn => { setBusy(true); const ok = await fn(); setBusy(false); if (ok) setMode(null); };
   const saveEdit = () => { const b = cleanBody(draft); if (!b || b.length > MAX_BODY) return; if (b === note.body) { setMode(null); return; } run(() => onEdit(note, b)); };
   const last = comments[comments.length - 1];
+  const priv = isPrivate(note);
 
   return (
-    <article onClick={cardClick} className={`card${isNew ? ' new' : ''}${more || mode || showCmt ? ' open' : ''}${menu ? ' menu-on' : ''}${zoom ? ' zoomable' : ''}${wide && cut ? ' cut' : ''}`} style={member?.color ? { '--pc':member.color } : null} aria-label={`${member?.name || '알 수 없음'}의 포스트잇`}>
+    <article onClick={cardClick} className={`card${priv ? ' priv' : ''}${isNew ? ' new' : ''}${more || mode || showCmt ? ' open' : ''}${menu ? ' menu-on' : ''}${zoom ? ' zoomable' : ''}${wide && cut ? ' cut' : ''}`} style={member?.color ? { '--pc':member.color } : null} aria-label={priv ? '개인 포스트잇(나만 보기)' : `${member?.name || '알 수 없음'}의 포스트잇`}>
       {mode === 'edit' ? (
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           <textarea ref={editRef} className="field" value={draft} autoFocus aria-label="포스트잇 수정"
@@ -486,8 +521,8 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
 
       <div className="foot">
         <div className="meta">
-          <Avatar m={member} />
-          <span className="nm">{member?.name || '알 수 없음'}</span>
+          {/* 나만 보기는 늘 내 것 — 이름 대신 자물쇠로 '남에게 안 보임'을 알린다 */}
+          {priv ? <span className="lock"><LockIcon />개인</span> : <><Avatar m={member} /><span className="nm">{member?.name || '알 수 없음'}</span></>}
           <span aria-hidden="true">·</span>
           {/* 오래 붙어 있으면 날짜 대신 'N일째'(한 줄 유지, 날짜는 title) */}
           <time dateTime={note.created_at} title={new Date(note.created_at).toLocaleString('ko-KR', { timeZone:'Asia/Seoul' })}
@@ -506,6 +541,7 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
                   <div className="menu" role="menu">
                     {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); setDraft(note.body); setMode('edit'); }}>수정</button>}
                     {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); onPin(note, !note.pinned); }}>{note.pinned ? '고정 해제' : '고정'}</button>}
+                    {mine && <VisItem note={note} comments={comments} onVisibility={onVisibility} done={() => setMenu(false)} />}
                     <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); onDelete(note); }}>삭제</button>
                   </div>
                 )}
@@ -522,7 +558,7 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
 // 카드를 누르면 가운데에 크게 띄워 읽고·댓글·완료·수정을 한 곳에서. 폰은 카드에서 바로(한 줄 카드 + 펼치기).
 // 한 장만 본다(옆 포스트잇으로 넘기기 없음 — 12-10 사용자 요청). Esc·X·바깥 누르기로 닫기(쓰던 글이 있으면 바깥 누르기로는 안 닫힘).
 function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus, onExit,
-  onClose, onEdit, onPin, onDelete, onComment, onUncomment }) {
+  onClose, onEdit, onPin, onDelete, onComment, onUncomment, onVisibility }) {
   const [res, setRes] = useStateN('');
   const [edit, setEdit] = useStateN(null);          // null | 고치는 중인 본문
   const [busy, setBusy] = useStateN(false);
@@ -553,6 +589,7 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
 
   if (!note) return null;
   const age = noteAge(note.created_at, now);
+  const priv = isPrivate(note);
   const gone = note.deleted_at ? `${memberOf(note.deleted_by)?.name || '다른 사람'}님이 지웠어요.` : note.status !== 'open' ? '이미 완료됐어요.' : null;
   const run = async fn => { setBusy(true); const ok = await fn(); setBusy(false); return ok; };
   const done = async () => { if (await run(() => onClose(note, 'done', res))) onExit(); };
@@ -560,11 +597,10 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
 
   return (
     <div className="fpm-back fpn-zoom" onMouseDown={e => { if (e.target === e.currentTarget && !dirty.current) onExit(); }}>
-      <div ref={boxRef} tabIndex={-1} className="fpm zoom" role="dialog" aria-modal="true" aria-label={`${member?.name || '알 수 없음'}의 포스트잇`}
+      <div ref={boxRef} tabIndex={-1} className={`fpm zoom${priv ? ' priv' : ''}`} role="dialog" aria-modal="true" aria-label={priv ? '개인 포스트잇(나만 보기)' : `${member?.name || '알 수 없음'}의 포스트잇`}
         style={member?.color ? { '--pc':member.color } : null}>
         <div className="zoom-head">
-          <Avatar m={member} size={26} />
-          <span className="nm">{member?.name || '알 수 없음'}</span>
+          {priv ? <span className="lock"><LockIcon size={15} />개인</span> : <><Avatar m={member} size={26} /><span className="nm">{member?.name || '알 수 없음'}</span></>}
           <time dateTime={note.created_at} title={new Date(note.created_at).toLocaleString('ko-KR', { timeZone:'Asia/Seoul' })}>· {age.label}</time>
           {age.stale && !note.pinned && <span className="stale">· {age.days}일째</span>}
           {note.pinned && <span className="pill">고정</span>}
@@ -576,6 +612,7 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
                   <div className="menu" role="menu">
                     {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); setEdit(note.body); }}>수정</button>}
                     {mine && <button type="button" role="menuitem" onClick={() => { setMenu(false); onPin(note, !note.pinned); }}>{note.pinned ? '고정 해제' : '고정'}</button>}
+                    {mine && <VisItem note={note} comments={comments} onVisibility={onVisibility} done={() => setMenu(false)} />}
                     <button type="button" role="menuitem" className="danger" onClick={async () => { setMenu(false); if (await onDelete(note)) onExit(); }}>삭제</button>
                   </div>
                 )}
@@ -702,7 +739,11 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit }) 
             </div>
           </div>
         ) : !note ? (
-          <div style={{ color:'var(--text2)' }}>불러오는 중…</div>
+          // 보는 중에 적은 사람이 나만 보기로 바꾸면 이 장은 더는 내려오지 않는다
+          <>
+            <div className="zoom-gone">적은 사람이 개인 메모로 바꿔 더는 볼 수 없어요.</div>
+            <div className="acts"><div className="sp" /><button type="button" className="btn-primary" onClick={() => setI(x => x + 1)}>다음 ›</button></div>
+          </>
         ) : (
           <>
             <div className="zoom-body"><Linked text={note.body} /></div>
@@ -737,7 +778,7 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit }) 
 }
 
 // ───────── 탭의 새 글 수 ─────────
-// 지난번 포스트잇 화면을 본 뒤 남이 붙인(아직 붙어 있는) 것의 수. 포스트잇 화면에 있는 동안은 0.
+// 지난번 포스트잇 화면을 본 뒤 남이 붙인(팀에 공유한, 아직 붙어 있는) 것의 수. 남의 나만 보기는 DB가 내주지 않는다. 포스트잇 화면에 있는 동안은 0.
 //   폰 홈 화면 앱은 캘린더로 열리므로, 탭에 수가 없으면 새 글을 알 길이 없다 (2026-12-10 사용성 검토)
 export function useNotesBadge(sb, userId, enabled, onNotes) {
   const [n, setN] = useStateN(0);
@@ -747,7 +788,7 @@ export function useNotesBadge(sb, userId, enabled, onNotes) {
     let alive = true, t = null;
     const count = async () => {
       let seen = null; try { seen = localStorage.getItem(SEEN_KEY(userId)); } catch {}
-      const { data, error } = await sb.from(T).select('id').is('deleted_at', null).eq('status', 'open').neq('created_by', userId).gte('created_at', seen || '1970-01-01T00:00:00Z').limit(100);
+      const { data, error } = await sb.from(T).select('id').is('deleted_at', null).eq('status', 'open').neq('created_by', userId).gte('shared_at', seen || '1970-01-01T00:00:00Z').limit(100);
       if (alive && !error) setN((data || []).length);   // 표가 없거나(마이그레이션 전) 실패하면 표시하지 않는다
     };
     count();
@@ -768,6 +809,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const [setupNeeded, setSetupNeeded] = useStateN(false);
   const [loadErr, setLoadErr] = useStateN(null);
   const [view, setView] = useStateN('open');
+  const [scope, setScope] = useStateN('team');      // 'team' 공유 | 'private' 개인 — 열 때마다 공유부터
   const [who, setWho] = useStateN('');
   const [meeting, setMeeting0] = useStateN(false);
   // 모아 보기는 방문 기록에 한 칸 넣어 둔다 — 폰의 뒤로 가기(제스처·버튼)가 워크룸을 떠나지 않고 모아 보기만 닫게
@@ -837,10 +879,23 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const showUndo = (text, fn) => { clearTimeout(undoT.current); setUndo({ text, fn }); undoT.current = setTimeout(() => setUndo(null), 6000); };
   const fail = (what, e) => { console.warn(what, e); toast?.(e?.code === '42501' ? '적은 사람만 할 수 있어요' : `${what}. 다시 시도해 주세요.`, 'error'); return false; };
 
-  const add = async body => {
-    const { data, error } = await sb.from(T).insert({ body }).select();
+  const add = async (body, priv = scope === 'private') => {
+    const { data, error } = await sb.from(T).insert(priv ? { body, visibility:'private' } : { body }).select();
     if (error || !data?.[0]) return fail('붙이지 못했어요', error);
-    patchLocal(data[0]); setView('open'); return true;
+    patchLocal(data[0]); setView('open');
+    if (who && data[0].created_by !== who) setWho('');   // 남을 골라 보던 중이면 방금 붙인 것이 보이게
+    return true;
+  };
+  // 공개 범위 바꾸기(적은 사람만, 팀→나만은 남 댓글 없을 때만 — DB 트리거가 다시 막는다)
+  const setVisibility = async (note, visibility) => {
+    const { data, error } = await sb.from(T).update({ visibility }).eq('id', note.id).select();
+    if (error || !data?.[0]) {
+      if (error?.code === '42501' && visibility === 'private') { toast?.('다른 사람 댓글이 있어 개인으로 바꿀 수 없어요', 'error'); load(); return false; }
+      return fail('공개 범위를 바꾸지 못했어요', error);
+    }
+    patchLocal(data[0]);
+    showUndo(visibility === 'team' ? '공유 탭으로 옮겼어요' : '개인 탭으로 옮겼어요', () => setVisibility(data[0], visibility === 'team' ? 'private' : 'team'));
+    return true;
   };
   const edit = async (note, body) => {
     const { data, error } = await sb.from(T).update({ body }).eq('id', note.id).select();
@@ -867,7 +922,8 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
     if (!data?.[0]) {
       const { data:cur } = await sb.from(T).select('*').eq('id', note.id).maybeSingle();
       if (cur) patchLocal(cur);
-      if (!quiet) toast?.(cur && cur.status !== 'open' ? '이미 완료된 포스트잇이에요' : '이미 지워진 포스트잇이에요', 'info');
+      else setNotes(ns => ns && ns.filter(n => n.id !== note.id));   // 적은 사람이 나만 보기로 바꿔 더는 안 보임
+      if (!quiet) toast?.(!cur ? '더는 볼 수 없는 포스트잇이에요' : cur.status !== 'open' ? '이미 완료된 포스트잇이에요' : '이미 지워진 포스트잇이에요', 'info');
       return false;
     }
     patchLocal(data[0]);
@@ -898,7 +954,9 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
     patchLocal(data[0]); return true;
   };
 
-  const live = useMemoN(() => (notes || []).filter(n => !n.deleted_at), [notes]);
+  // 지금 보드(공유/개인)의 것만. 모아 보기는 공유 보드에서만 연다.
+  const inScope = useCallbackN(n => isPrivate(n) === (scope === 'private'), [scope]);
+  const live = useMemoN(() => (notes || []).filter(n => !n.deleted_at && inScope(n)), [notes, inScope]);
   const cmap = useMemoN(() => commentsByNote(comments), [comments]);
   const NONE = useMemoN(() => [], []);
   const commentsOf = useCallbackN(id => cmap.get(id) || NONE, [cmap, NONE]);
@@ -908,7 +966,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const namesOf = useCallbackN(n => [memberOf(n.created_by)?.name].filter(Boolean), [teamMembers]);
   const closedAll = useMemoN(() => live.filter(n => n.status !== 'open'), [live]);
   const groupsF = useMemoN(() => closedGroups(filterNotes(closedAll, fClosed, { dateKey:'closed_at', now, commentsOf, namesOf })), [closedAll, fClosed, now, commentsOf, namesOf]);
-  const trash = useMemoN(() => (notes || []).filter(n => n.deleted_at).sort((x, y) => y.deleted_at.localeCompare(x.deleted_at)), [notes]);
+  const trash = useMemoN(() => (notes || []).filter(n => n.deleted_at && inScope(n)).sort((x, y) => y.deleted_at.localeCompare(x.deleted_at)), [notes, inScope]);
   const trashF = useMemoN(() => filterNotes(trash, fTrash, { dateKey:'deleted_at', now, commentsOf, namesOf }), [trash, fTrash, now, commentsOf, namesOf]);
   const openCount = board.pinned.length + board.loose.length;
   // 사람 고르기: 지금 화면(붙어 있음/정리됨)에서 적은 사람 수
@@ -917,13 +975,14 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   }, [view, board, groups, trash]);
   const byWho = n => !who || n.created_by === who;
   const people = teamMembers.filter(m => m.user_id && (m.is_active !== false || counts[m.user_id]));
-  const isNew = n => !!seenBefore.current && n.created_by !== userId && n.created_at > seenBefore.current;
+  const priv = scope === 'private';
+  const isNew = n => !!seenBefore.current && n.created_by !== userId && !isPrivate(n) && sharedAt(n) > seenBefore.current;
 
   if (!notes && !loadErr) return <div className="fpn" aria-busy="true" style={{ color:'var(--text2)', padding:'2rem 0' }}><style>{NOTES_CSS}</style>불러오는 중…</div>;
 
   const card = n => <NoteCard key={n.id} note={n} member={memberOf(n.created_by)} mine={isMine(n, userId)} isNew={isNew(n)} now={now}
     comments={commentsOf(n.id)} newComment={hasNewComment(commentsOf(n.id), seenBefore.current, userId)} memberOf={memberOf} userId={userId}
-    onClose={close} onEdit={edit} onPin={pin} onDelete={del} onComment={comment} onUncomment={uncomment}
+    onClose={close} onEdit={edit} onPin={pin} onDelete={del} onComment={comment} onUncomment={uncomment} onVisibility={setVisibility}
     onZoom={(note, focus) => setZoom({ id:note.id, focus })} />;
   const pinned = board.pinned.filter(byWho), loose = board.loose.filter(byWho);
   const zNote = zoom ? (notes || []).find(n => n.id === zoom.id) : null;
@@ -936,14 +995,20 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
       {loadErr && <div role="alert" style={{ padding:'12px 14px', borderRadius:10, border:'1px solid var(--red)', color:'var(--red)', fontSize:'.9rem', display:'flex', gap:10, alignItems:'center' }}>
         {loadErr}<button type="button" className="mini" onClick={load}>다시 불러오기</button></div>}
 
-      {!setupNeeded && <div ref={composerRef}><Composer onSubmit={add} /></div>}
+      <div className="scope" role="tablist" aria-label="공유 / 개인">
+        {[['team', '공유'], ['private', '개인']].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={scope === k} title={k === 'team' ? '팀원 모두가 보는 포스트잇' : '나만 보는 포스트잇'}
+            onClick={() => { if (scope === k) return; setScope(k); setWho(''); }}>{k === 'private' && <LockIcon size={15} />}{label}</button>))}
+      </div>
+
+      {!setupNeeded && <div ref={composerRef}><Composer key={scope} priv={priv} onSubmit={add} /></div>}
 
       <div className="tools" style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
         <div className="seg" role="group" aria-label="보기">
           <button type="button" aria-pressed={view === 'open'} onClick={() => setView('open')}>붙어 있는 것 <span style={{ fontVariantNumeric:'tabular-nums', opacity:.75 }}>{openCount}</span></button>
           <button type="button" aria-pressed={view !== 'open'} onClick={() => setView('closed')}>정리된 것</button>
         </div>
-        {people.length > 1 && (
+        {!priv && people.length > 1 && (
           <div className="hscroll who" role="group" aria-label="적은 사람" style={{ gap:6, minWidth:0, flex:'1 1 auto' }}>
             <button type="button" className="chip all" aria-pressed={!who} onClick={() => setWho('')}>모두</button>
             {people.map(m => (
@@ -952,9 +1017,9 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
               </button>))}
           </div>
         )}
-        {view === 'open' && (
+        {view === 'open' && !priv && (
           <button type="button" onClick={() => setMeeting(true)} disabled={!queueN}
-            title={queueN ? '고정하지 않은 포스트잇을 오래된 것부터 한 장씩 봐요' : '모아 볼 포스트잇이 없어요'}
+            title={queueN ? '고정·개인이 아닌 포스트잇을 오래된 것부터 한 장씩 봐요' : '모아 볼 포스트잇이 없어요'}
             style={{ marginLeft:'auto', padding:'.42rem .9rem', borderRadius:9, border:'1px solid color-mix(in srgb, var(--accent) 60%, var(--border))',
               background:'color-mix(in srgb, var(--accent) 10%, transparent)', color:'var(--accent2)', fontWeight:600, fontSize:'.88rem',
               cursor: queueN ? 'pointer' : 'default', opacity: queueN ? 1 : .5, whiteSpace:'nowrap' }}>
@@ -979,7 +1044,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
             {pinned.length > 0 && loose.length > 0 && <h3 className="sec">붙어 있는 것</h3>}
             {loose.length > 0 ? <div className="grid">{loose.map(card)}</div> : (
               <div style={{ padding:'2.5rem 1rem', textAlign:'center', color:'var(--text2)', fontSize:'.92rem', lineHeight:1.7 }}>
-                {who ? '이 사람이 붙인 포스트잇이 없어요.' : <>붙어 있는 포스트잇이 없어요.<br />얘기할 게 생기면 위에 한 줄 적어 두세요.</>}
+                {priv ? <>개인 포스트잇이 없어요.<br />여기 적은 것은 나만 봐요.</> : who ? '이 사람이 붙인 포스트잇이 없어요.' : <>붙어 있는 포스트잇이 없어요.<br />얘기할 게 생기면 위에 한 줄 적어 두세요.</>}
               </div>
             )}
           </section>
@@ -1055,7 +1120,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
       {/* 화면 고정 요소는 body 로 — .fade-in 의 transform 이 position:fixed 기준을 이 상자로 바꿔 폰에서 시트 아래가 잘렸다 */}
       {zNote && ReactDOM.createPortal(<NoteModal note={zNote} member={memberOf(zNote.created_by)} mine={isMine(zNote, userId)} comments={commentsOf(zNote.id)}
         memberOf={memberOf} userId={userId} now={now} focus={zoom.focus}
-        onExit={() => setZoom(null)} onClose={close} onEdit={edit} onPin={pin} onDelete={del} onComment={comment} onUncomment={uncomment} />, document.body)}
+        onExit={() => setZoom(null)} onClose={close} onEdit={edit} onPin={pin} onDelete={del} onComment={comment} onUncomment={uncomment} onVisibility={setVisibility} />, document.body)}
       {meeting && ReactDOM.createPortal(<MeetingMode notes={notes} commentsOf={commentsOf} memberOf={memberOf} me={userId} now={now} onClose={close} onExit={() => setMeeting(false)} />, document.body)}
       {composerOff && !undo && !meeting && !setupNeeded && matchMedia('(max-width: 640px)').matches && ReactDOM.createPortal(
         <button type="button" className="fpn-fab" onClick={() => { const t = composerRef.current?.querySelector('textarea'); t?.focus({ preventScroll:true }); composerRef.current?.scrollIntoView({ behavior:'smooth', block:'center' }); }}>＋ 붙이기</button>, document.body)}

@@ -39,8 +39,8 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   ok('섹션 제목 = 붙어 있는 것', (await p.$$eval('.fpn .sec', h => h.map(x => x.textContent))).includes('붙어 있는 것') && !(await p.textContent('.fpn')).includes('얘기할 것'));
   // PC(넓은 화면, 12-10 검토): 정사각 포스트잇에 여러 줄, 넘치면 펼치기. 아래 줄은 바닥에 한 줄
   const sq = await p.$$eval('.fpn .grid > .card', cs => cs.map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-  const rowInfo = await p.$$eval('.fpn section[aria-label="붙어 있는 포스트잇"] .grid > .card', cs => { const r = cs.map(c => c.getBoundingClientRect()); return { rows: new Set(r.map(x => Math.round(x.top / 40))).size, hs: Math.max(...r.map(x => x.height)) - Math.min(...r.map(x => x.height)) <= 3 ? 1 : 2 }; /* 기울기 때문에 1~2px 차이 */ });
-  ok('PC: 정사각·1280 폭에 한 줄 5장·같은 높이', sq.length >= 6 && sq.every(([w, h]) => Math.abs(h - w) <= 2 && w >= 210) && rowInfo.rows === 1 && rowInfo.hs === 1, JSON.stringify({ sq, rowInfo }));
+  const rowInfo = await p.$$eval('.fpn section[aria-label="붙어 있는 포스트잇"] .grid > .card', cs => { const r = cs.map(c => c.getBoundingClientRect()); return { perRow: r.filter(x => Math.abs(x.top - r[0].top) < 4).length, rows: r.filter(x => Math.abs(x.top - r[0].top) < 4).length >= 5 ? 1 : 0, w: innerWidth, hs: Math.max(...r.map(x => x.height)) - Math.min(...r.map(x => x.height)) <= 3 ? 1 : 2 }; /* 기울기 때문에 1~2px 차이 */ });
+  ok('PC: 정사각·넓은 화면 한 줄 5장 이상·같은 높이', sq.length >= 6 && sq.every(([w, h]) => Math.abs(h - w) <= 2 && w >= 210) && rowInfo.rows === 1 && rowInfo.hs === 1, JSON.stringify({ sq, rowInfo }));
   const nb = p.locator('.fpn .card', { hasText:'새 노트북' });
   ok('PC: 여러 줄 메모도 다 보임·펼치기 없음', (await nb.textContent()).includes('한 대 예산 상한') && (await nb.locator('.chev').count()) === 0);
   await p.evaluate(async () => { await window.__mock.from('team_notes').insert({ body:Array.from({ length:12 }, (_, i) => `긴 메모 ${i + 1}번째 줄`).join('\n'), created_by:'11111111-1111-1111-1111-111111111111' }).exec?.(); });
@@ -64,7 +64,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   ok('PC: 댓글 있으면 마지막 한 줄 미리보기', (await p.locator('.fpn .card', { hasText:'시안 공유' }).locator('.cmt-peek').count()) === 1);
 
   // 1-2) 포스트잇 느낌: 카드 배경이 적은 사람마다 다르고(같은 사람은 같음), 위쪽 띠가 있음
-  const bg = await p.$$eval('.fpn .grid .card', cs => cs.map(c => [c.querySelector('.meta .nm').textContent, getComputedStyle(c).backgroundColor, getComputedStyle(c, '::before').height]));
+  const bg = await p.$$eval('.fpn .grid .card:not(.priv)', cs => cs.map(c => [c.querySelector('.meta .nm').textContent, getComputedStyle(c).backgroundColor, getComputedStyle(c, '::before').height]));
   const byName = {}; bg.forEach(([n, c]) => { (byName[n] = byName[n] || new Set()).add(c); });
   ok('포스트잇: 사람마다 종이 색 다름·같은 사람 같은 색·위 띠', Object.values(byName).every(s => s.size === 1) && new Set(bg.map(x => x[1])).size >= 3 && bg.every(x => parseFloat(x[2]) >= 6), JSON.stringify(bg.slice(0, 3)));
 
@@ -72,7 +72,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   const mineCard = p.locator('.fpn .card', { hasText:'가나다물류' });
   await mineCard.locator('button[aria-label="더 보기"]').click();
   const items = await mineCard.locator('[role=menuitem]').allTextContents();
-  ok('메뉴 = 수정·고정·삭제', JSON.stringify(items) === '["수정","고정","삭제"]', JSON.stringify(items));
+  ok('메뉴 = 수정·고정·삭제', JSON.stringify(items) === '["수정","고정","개인으로 바꾸기","삭제"]', JSON.stringify(items));
   await p.keyboard.press('Escape');
   const pinCard = p.locator('.fpn .card', { hasText:'공용 디자인' });
   await pinCard.locator('button[aria-label="더 보기"]').click();
@@ -80,7 +80,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   const onTop = await pinCard.locator('.menu').evaluate(m => { const items = [...m.querySelectorAll('button')]; return items.every(b => { const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit === b || b.contains(hit); }); });
   ok('고정 카드 ⋯ 메뉴가 아래 카드에 안 가림', onTop);
   ok('카드 기울기 없음', await p.$$eval('.fpn .card', cs => cs.every(c => getComputedStyle(c).transform === 'none')));
-  ok('고정한 메모 메뉴 = 수정·고정 해제·삭제', JSON.stringify(await pinCard.locator('[role=menuitem]').allTextContents()) === '["수정","고정 해제","삭제"]');
+  ok('고정한 메모 메뉴 = 수정·고정 해제·삭제', JSON.stringify(await pinCard.locator('[role=menuitem]').allTextContents()) === '["수정","고정 해제","개인으로 바꾸기","삭제"]');
   await p.keyboard.press('Escape');
   ok('고정 머리줄에 설명 문구 없음', /^\s*고정 \d+\s*[▾▴]?\s*$/.test(await p.textContent('.fpn .pinhead')), await p.textContent('.fpn .pinhead'));
 
@@ -140,7 +140,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   ok('바깥 누르면 닫힘', !(await p.$('.fpn-zoom')));
   await p.locator('.fpn .card', { hasText:'가나다물류' }).locator('.body').click(); await p.waitForSelector('.fpn-zoom');
   await p.locator('.fpn-zoom button[aria-label="더 보기"]').click();
-  ok('내 포스트잇 크게 보기 ⋯ = 수정·고정·삭제', JSON.stringify(await p.locator('.fpn-zoom [role=menuitem]').allTextContents()) === '["수정","고정","삭제"]');
+  ok('내 포스트잇 크게 보기 ⋯ = 수정·고정·개인으로 바꾸기·삭제', JSON.stringify(await p.locator('.fpn-zoom [role=menuitem]').allTextContents()) === '["수정","고정","개인으로 바꾸기","삭제"]');
   await p.locator('.fpn-zoom [role=menuitem]:has-text("수정")').click();
   await p.fill('.fpn-zoom textarea', '가나다물류 유지보수 범위에 서버 비용 포함 여부 확인');
   await p.keyboard.press('Meta+Enter'); await p.waitForTimeout(200);

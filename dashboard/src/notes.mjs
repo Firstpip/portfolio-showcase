@@ -3,6 +3,8 @@
 // 메모 한 장 = team_notes 한 줄. 상태는 open(붙어 있음) / done(완료) / dropped(필요 없음).
 // 댓글 = team_note_comments 한 줄(짧은 한 줄 의견, 수정 없이 삭제만).
 // 고정(pinned)한 메모는 메모장 용도라 모아 보기(회의)에 나오지 않고 닫을 필요도 없다.
+// 공개 범위(2026-12-11): visibility = team(팀 공유, 기본) | private(나만 보기 — DB RLS 가 적은 사람에게만 내준다).
+//   화면은 맨 위 [공유|개인] 탭으로 보드를 나눈다. 개인은 모아 보기에 나오지 않는다. 팀 → 나만 보기는 남이 단 댓글이 없을 때만(DB 트리거도 같은 규칙).
 import { kstDateStr, kstParts, daysBetweenYmd } from './dates.mjs';
 
 export const MAX_BODY = 2000;      // DB 제약과 같게(migrations/20261210120000_team_notes.sql)
@@ -23,9 +25,14 @@ export function boardOf(notes) {
   return { pinned: open.filter(n => n.pinned).sort(newest), loose: open.filter(n => !n.pinned).sort(newest) };
 }
 
-// 모아 보기 순서: 고정 아닌 붙어 있는 메모, 오래된 것부터(먼저 적은 사람이 먼저 기다렸다)
+export const isPrivate = n => n?.visibility === 'private';
+// 팀에 보이기 시작한 때(공유 전 개인 메모는 created_at 이 오래됐어도 공유한 때가 '새 글' 기준). 칸이 없던 옛 행은 created_at.
+export const sharedAt = n => n.shared_at || n.created_at;
+// 나만 보기로 되돌릴 수 있나: 남이 단(지우지 않은) 댓글이 없어야 — 남의 의견이 말없이 사라지면 안 된다
+export const canMakePrivate = (note, comments = []) => !comments.some(c => !c.deleted_at && c.created_by !== note.created_by);
+// 모아 보기 순서: 고정 아닌 팀 공유 붙어 있는 메모, 오래된 것부터(먼저 적은 사람이 먼저 기다렸다)
 export function meetingQueue(notes) {
-  return notes.filter(n => alive(n) && n.status === 'open' && !n.pinned)
+  return notes.filter(n => alive(n) && n.status === 'open' && !n.pinned && !isPrivate(n))
     .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
     .map(n => n.id);
 }

@@ -1,5 +1,5 @@
 // 포스트잇 판단 코드 시험 (2026-12-10) — 세 시간대에서 돌린다(package.json test)
-import { boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, STATUS_LABEL, periodRange, noteMatches, filterNotes, filterActive } from './notes.mjs';
+import { boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, STATUS_LABEL, periodRange, noteMatches, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -88,6 +88,20 @@ const note = (id, kst, o = {}) => ({ id, body: id, status: 'open', pinned: false
   eq('기간은 한국 날짜로(자정 경계)·날짜 없으면 뺌', filterNotes(ns, { period: 'week' }, { dateKey: 'closed_at', now }).map(x => x.id), ['x']);
   eq('기간 + 찾을 말 함께', filterNotes(ns, { period: 'month', q: '밤' }, { dateKey: 'closed_at', now }).map(x => x.id), ['y']);
   eq('거르는 중인지', [filterActive({ q: '' , period: 'all' }), filterActive({ q: ' a ' }), filterActive({ period: 'custom', from: '', to: '' }), filterActive({ period: 'week' })], [false, true, false, true]);
+}
+
+// 8) 나만 보기 (2026-12-11)
+{
+  const ns = [note('t', '12-01 09:00'), note('p', '11-01 09:00', { visibility: 'private' }), note('pp', '11-02 09:00', { visibility: 'private', pinned: true }),
+    note('o', '12-02 09:00', { created_by: 'u2' })];
+  eq('모아 보기에 나만 보기는 빠짐', meetingQueue(ns), ['t', 'o']);
+  eq('목록에는 그대로(고정 나만 보기는 고정 칸)', (({ pinned, loose }) => [pinned.map(n => n.id), loose.map(n => n.id)])(boardOf(ns)), [['pp'], ['o', 't', 'p']]);
+  eq('isPrivate: 칸 없는 옛 행은 팀', [isPrivate(ns[0]), isPrivate(ns[1]), isPrivate({})], [false, true, false]);
+  eq('sharedAt: 공유한 때, 없으면 적은 때', [sharedAt({ created_at: 'a', shared_at: 'b' }), sharedAt({ created_at: 'a' })], ['b', 'a']);
+  const n = { created_by: 'u1' };
+  eq('나만 보기로 되돌리기: 남 댓글 있으면 불가(지운 것·내 것은 괜찮음)', [
+    canMakePrivate(n, []), canMakePrivate(n, [{ created_by: 'u1' }]), canMakePrivate(n, [{ created_by: 'u2', deleted_at: 'x' }]), canMakePrivate(n, [{ created_by: 'u2' }])],
+    [true, true, true, false]);
 }
 
 console.log(`\n${pass} 통과 / ${fail} 실패`);
