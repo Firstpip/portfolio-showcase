@@ -316,7 +316,7 @@
     h += '</svg>';
     // 가로축 글자(HTML — 늘어나지 않게)
     var every = Math.ceil(labels.length / 12);
-    h += '<div style="position:relative;height:18px;margin-top:-14px;font-size:12px;color:#737373">';
+    h += '<div class="chart-x" style="position:relative;height:18px;margin-top:-14px;font-size:12px;color:#737373">';
     labels.forEach(function (l, k) { if (k % every === 0 || k === labels.length - 1) { var pct = (k / Math.max(1, labels.length - 1)) * 100; h += '<span style="position:absolute;left:' + pct + '%;transform:translateX(' + (k === 0 ? '0' : k === labels.length - 1 ? '-100%' : '-50%') + ');white-space:nowrap">' + esc(l) + '</span>'; } });
     h += '</div>';
     return h;
@@ -338,7 +338,7 @@
         acc += hgt;
       });
     });
-    h += '</svg><div style="position:relative;height:18px;margin-top:-26px;font-size:12px;color:#737373">';
+    h += '</svg><div class="chart-x" style="position:relative;height:18px;margin-top:-26px;font-size:12px;color:#737373">';
     var every = Math.ceil(labels.length / 12);
     labels.forEach(function (l, k) { if (k % every === 0) { var pct = ((k + 0.5) / labels.length) * 100; h += '<span style="position:absolute;left:' + pct + '%;transform:translateX(-50%);white-space:nowrap">' + esc(l) + '</span>'; } });
     h += '</div>';
@@ -358,14 +358,16 @@
     var crumbs = (page.crumbs || []).map(function (c) {
       return '<li>' + (c.href ? '<a href="' + c.href + '">' + esc(c.label) + '</a>' : esc(c.label)) + '</li><li class="sep" aria-hidden="true">›</li>';
     }).join('');
-    return '<aside class="sidebar" data-testid="sidebar" aria-label="주 메뉴">' +
+    var sbExp = App.isNarrow() ? document.body.classList.contains('sb-open') : !document.body.classList.contains('sb-collapsed');
+    return '<aside class="sidebar" id="app-sidebar" data-testid="sidebar" aria-label="주 메뉴">' +
       '<div class="sb-head">' + App.LOGO + '<span>' + esc(cfg.brand) + '</span></div>' +
       '<div class="sb-quick">' + cfg.quick + '</div>' +
       '<nav class="sb-scroll" aria-label="' + esc(cfg.brand) + ' 메뉴">' + nav + '</nav>' +
       '<div class="sb-foot"><ul class="nav' + (cfg.bottomRow ? ' nav-row' : '') + '">' + cfg.bottom + '</ul>' + cfg.user + '</div></aside>' +
+      '<div class="sb-backdrop" data-testid="sidebar-backdrop" aria-hidden="true"></div>' +
       '<main class="inset" data-testid="inset" id="main-content" tabindex="-1">' +
       '<header class="page-header" data-testid="page-header">' +
-      '<button type="button" class="btn btn-ghost btn-icon" data-action="toggle-sidebar" aria-label="옆 메뉴 접기·펼치기">' + ic('layout-sidebar') + '</button><span class="vsep" aria-hidden="true"></span>' +
+      '<button type="button" class="btn btn-ghost btn-icon" data-action="toggle-sidebar" data-testid="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="' + sbExp + '" aria-label="옆 메뉴 접기·펼치기">' + ic('layout-sidebar') + '</button><span class="vsep" aria-hidden="true"></span>' +
       '<nav class="crumbs" data-testid="breadcrumb" aria-label="현재 위치"><ol>' + crumbs + '<li><h1 data-testid="page-title">' + esc(page.title) + '</h1></li></ol></nav>' +
       '<div class="head-right">' + cfg.headRight + '</div></header>' +
       '<div class="content">' + page.html + '</div>' +
@@ -373,8 +375,50 @@
       '<a href="index.html#/dashboard">상담 화면</a><span aria-hidden="true">|</span>' + (cfg.showAdminLink ? '<a href="admin.html#/overview" data-testid="admin-link">관리자 화면</a>' : '<span>관리자 화면(관리자 권한)</span>') +
       '<span aria-hidden="true">·</span><span>아이콘 Tabler Icons(MIT)</span></footer></main>';
   };
+  /* 좁은 화면(767px 이하): 옆 메뉴는 화면 밖 서랍(shadcn sidebar 모바일 Sheet와 같은 동작). 머리 줄 메뉴 단추로 열고, 덮개·Esc·메뉴 항목으로 닫는다. */
+  var narrowMq = window.matchMedia('(max-width: 767px)');
+  App.isNarrow = function () { return narrowMq.matches; };
+  function syncSbExpanded() {
+    var b = document.querySelector('[data-action="toggle-sidebar"]');
+    if (b) b.setAttribute('aria-expanded', String(App.isNarrow() ? document.body.classList.contains('sb-open') : !document.body.classList.contains('sb-collapsed')));
+  }
+  App.setDrawer = function (open, opts) {
+    document.body.classList.toggle('sb-open', !!open); syncSbExpanded();
+    if (open) { setTimeout(function () { var f = document.querySelector('.sidebar [aria-current="page"]') || document.querySelector('.sidebar a, .sidebar button'); if (f) f.focus({ preventScroll: true }); }, 0); }
+    else if (opts && opts.returnFocus) { var b = document.querySelector('[data-action="toggle-sidebar"]'); if (b) b.focus(); }
+  };
+  document.addEventListener('click', function (e) {
+    if (!document.body.classList.contains('sb-open')) return;
+    if (e.target.closest('.sb-backdrop')) { App.setDrawer(false, { returnFocus: true }); return; }
+    if (e.target.closest('.sidebar a[href], .sidebar button')) App.setDrawer(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!document.body.classList.contains('sb-open')) return;
+    if (e.key === 'Escape') { e.preventDefault(); App.setDrawer(false, { returnFocus: true }); return; }
+    if (e.key === 'Tab') {   // 서랍이 열려 있는 동안 초점은 서랍 안에서만 돈다
+      var f = [].slice.call(document.querySelectorAll('.sidebar a[href], .sidebar button:not([disabled]), .sidebar select'));
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1], inside = document.activeElement && document.activeElement.closest('.sidebar');
+      if (!inside) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  window.addEventListener('hashchange', function () { if (document.body.classList.contains('sb-open')) App.setDrawer(false); });
+  var onMq = function () { if (!narrowMq.matches) document.body.classList.remove('sb-open'); syncSbExpanded(); };
+  if (narrowMq.addEventListener) narrowMq.addEventListener('change', onMq); else narrowMq.addListener(onMq);
+  /* 좁은 화면에서 오른쪽 아래 [초기화]가 본문 단추를 가리지 않게: 바닥글(아래 여백 72px)이 보일 때만 보인다 */
+  var midMq = window.matchMedia('(max-width: 1023px)');
+  function syncResetSpot() {
+    var root = document.scrollingElement || document.documentElement;
+    document.body.classList.toggle('kit-reset-away', midMq.matches && !!document.querySelector('.inset') && window.scrollY + innerHeight < root.scrollHeight - 64);
+  }
+  App.syncResetSpot = syncResetSpot;
+  window.addEventListener('scroll', syncResetSpot, { passive: true });
+  window.addEventListener('resize', syncResetSpot);
   App.actions['toggle-sidebar'] = function () {
-    document.body.classList.toggle('sb-collapsed');
+    if (App.isNarrow()) { App.setDrawer(!document.body.classList.contains('sb-open')); return; }
+    document.body.classList.toggle('sb-collapsed'); syncSbExpanded();
     try { sessionStorage.setItem('w160100.sb', document.body.classList.contains('sb-collapsed') ? '1' : ''); } catch (e) { /* 무시 */ }
   };
   try { if (sessionStorage.getItem('w160100.sb')) document.body.classList.add('sb-collapsed'); } catch (e) { /* 무시 */ }
@@ -466,7 +510,7 @@
       document.body.classList.toggle('has-player', !!document.querySelector('.player'));
       if (page.after) page.after(root);
       if (App.afterRender) App.afterRender(page);
-      window.scrollTo(0, y);
+      window.scrollTo(0, y); syncResetSpot();
     };
     var lastHash = null;
     function onHash() {
@@ -477,6 +521,7 @@
       App.rerender();
       App.state.routeEnter = false;
       if (changed) window.scrollTo(0, 0);
+      syncResetSpot();
     }
     window.addEventListener('hashchange', onHash);
     onHash();

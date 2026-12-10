@@ -688,7 +688,12 @@
 
   /* 고객 목록 */
   routes.customers = function (args) {
-    if (args[0]) return customerView(args[0]);
+    if (args[0]) {   // #/customers/<번호>/edit 는 고객 화면 위에 정보 수정 창을 연다(번호 대소문자 무관)
+      var cid = App.cust(args[0]) ? args[0] : String(args[0]).toUpperCase();
+      var v = customerView(cid);
+      if (args[1] === 'edit' && App.cust(cid)) { var after0 = v.after; v.after = function (root) { if (after0) after0(root); if (App.state.routeEnter && !document.querySelector('.dialog')) setTimeout(function () { openCustomerForm(App.cust(cid)); }, 0); }; }
+      return v;
+    }
     var q = App.state.custQ || '', dupOnly = !!App.state.custDup;
     var rows = db().customers.filter(function (c) {
       if (dupOnly && !c.dup) return false;
