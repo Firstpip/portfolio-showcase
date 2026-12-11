@@ -35,7 +35,8 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
     await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     // 짧은 메모는 창이 작게(가운데 칸 안 굴러감)
     await p.locator('.fpn .card', { hasText: '견적 산출 기준' }).first().locator('button:has-text("완료")').click(); await p.waitForSelector('.fpn-zoom .zoom-foot');
-    await p.evaluate(() => document.documentElement.classList.remove('kb-guess')); await p.waitForTimeout(300);
+    // 폰은 칸에 커서가 들어가면 450ms 뒤 자판 짐작(kb-guess)이 켜진다 — 그 뒤 커서를 빼고 걷어 낸 모양을 잰다
+    await p.waitForTimeout(600); await p.evaluate(() => { document.activeElement?.blur(); document.documentElement.classList.remove('kb-guess'); }); await p.waitForTimeout(200);
     L = await layout(p, '.fpn-zoom');
     const zh = await p.evaluate(() => document.querySelector('.fpn-zoom .zoom').getBoundingClientRect().height);
     ok(`${name} 짧은 메모: 안 굴러가고 창이 내용만큼`, !L.scrolls && !L.footMore && zh < vp.height * 0.75, `h=${Math.round(zh)}`);
@@ -58,6 +59,17 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
     ok(`${name} 정리된 것: 결론 앞 배지 = 완료한 사람(이름 글자 없이 동그라미만)`, mine?.by === '이나래' && mine.byText === '이' && mine.res === '긴 글 결론' && other?.by === '김가람' && other.byText === '김', JSON.stringify([mine, other]));
     ok(`${name} 정리된 것: 아래 줄 '○○ 완료 · HH:MM', '적음'·'완료' 알약 없음`, rows.every(r => !r.meta.includes('적음')) && /^이나래 완료 · \d\d:\d\d$/.test(mine.meta) && /^김가람 완료 · \d\d:\d\d$/.test(noRes?.meta || ''), JSON.stringify(rows.map(r => r.meta)));
     ok(`${name} 정리된 것: 결론 없으면 배지 없음`, noRes && noRes.by === null && noRes.res === null);
+    // 긴 본문은 4줄까지만 + [더 보기]/[접기], 짧은 것엔 버튼 없음
+    const longRow = p.locator('.fpn .closed-row', { hasText: '1번째 줄' });
+    const bodyH = () => longRow.locator('.body').evaluate(e => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
+    let bh = await bodyH();
+    ok(`${name} 정리된 것: 긴 본문 4줄까지만 + 더 보기`, bh.h <= bh.lh * 4 + 2 && (await longRow.locator('button:has-text("더 보기")').count()) === 1, JSON.stringify(bh));
+    await longRow.locator('button:has-text("더 보기")').click(); await p.waitForTimeout(150); bh = await bodyH();
+    ok(`${name} 정리된 것: 더 보기 → 전부, 접기 → 다시 4줄`, bh.h > bh.lh * 20 && (await longRow.locator('button:has-text("접기")').count()) === 1 &&
+      (await (async () => { await longRow.locator('button:has-text("접기")').click(); await p.waitForTimeout(150); const x = await bodyH(); return x.h <= x.lh * 4 + 2; })()));
+    ok(`${name} 정리된 것: 짧은 본문엔 더 보기 없음`, (await p.locator('.fpn .closed-row', { hasText: '주간 회의 따로' }).locator('button:has-text("더 보기")').count()) === 0);
+    await p.fill('.fpn .lf-q input', '25번째'); await p.waitForTimeout(250); bh = await bodyH();
+    ok(`${name} 정리된 것: 찾기 중엔 다 펼침(찾은 말이 4줄 밖이어도 보임), 버튼 없음`, bh.h > bh.lh * 20 && (await longRow.locator('button.more-t').count()) === 0);
     await p.fill('.fpn .lf-q input', '김가람'); await p.waitForTimeout(250);
     const found = await p.$$eval('.fpn .closed-row .body', ms => ms.map(m => m.textContent.slice(0, 12)));
     ok(`${name} 찾기: 완료한 사람 이름으로도 찾힘(적은 사람은 다름)`, found.some(t => t.startsWith('주간 회의')) && found.some(t => t.startsWith('라마바')), JSON.stringify(found));

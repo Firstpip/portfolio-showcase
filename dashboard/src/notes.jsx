@@ -125,9 +125,9 @@ const NOTES_CSS = `
 .fpn .cmt-peek:focus-visible{outline:2px solid var(--accent)}
 .fpn .closed-row{display:flex;gap:12px;padding:12px 2px;border-bottom:1px solid var(--border)}
 .fpn .closed-row:last-child{border-bottom:none}
-.fpn .closed-row .res{font-size:.92rem;line-height:1.55;padding:6px 10px;border-radius:8px;background:var(--surface2);overflow-wrap:anywhere;word-break:keep-all}
-/* 결론 쓴 사람 배지 */
-.fpn .closed-row .res{display:flex;align-items:flex-start;gap:8px}
+.fpn .closed-row .body.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.fpn .closed-row .more-t{align-self:flex-start;margin:-4px 0 0 -6px;color:var(--accent2)}
+.fpn .closed-row .res{display:flex;align-items:flex-start;gap:8px;font-size:.92rem;line-height:1.55;padding:6px 10px;border-radius:8px;background:var(--surface2);overflow-wrap:anywhere;word-break:keep-all}
 .fpn .closed-row .res .by{flex:none;display:inline-flex;margin-top:1px}   /* 이름 없이 동그라미 배지만(12-11 사용자 요청), 이름은 아래 줄·마우스 올리면 */
 .fpn .closed-row .res .res-t{flex:1;min-width:0}
 .fpn .closed-row .meta .who-done{color:var(--text);font-weight:600}
@@ -423,6 +423,27 @@ function ResolveRow({ value, onChange, onDone, busy, inputRef, autoFocus, big, o
       <button type="submit" className={big ? 'btn-primary' : 'mini on'} disabled={busy}>완료</button>
     </form>
   );
+}
+
+// 정리된 것·휴지통의 본문: 4줄까지만, 넘치면 [더 보기]로 펼치기(2026-12-11 — 30줄 메모 하나가 목록을 폰 화면 몇 장씩 차지했다).
+//   넘치는지는 그려 본 뒤 재고(글자 수로 짐작하면 폭·줄바꿈에 따라 틀린다), 폭이 바뀌면 다시 잰다.
+//   찾기 중(full)엔 다 펼친다 — 찾은 말이 4줄 밖에 있으면 왜 걸렸는지 보이지 않는다.
+function ClampBody({ text, style, full }) {
+  const [opened, setOpen] = useStateN(false);
+  const open = opened || !!full;
+  const [over, setOver] = useStateN(false);
+  const ref = useRefN(null);
+  useLayoutEffectN(() => {
+    const el = ref.current; if (!el || open) return;
+    const f = () => setOver(el.scrollHeight > el.clientHeight + 1);
+    f();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(f) : null; ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [text, open]);
+  return (<>
+    <div ref={ref} className={`body${open ? '' : ' clamp'}`} style={style}><Linked text={text} /></div>
+    {!full && (over || open) && <button type="button" className="tlink more-t" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? '접기' : '더 보기'}</button>}
+  </>);
 }
 
 // 정리된 것의 댓글: 'N개' 눌러 펼치기(읽기만)
@@ -1175,7 +1196,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
                 <div key={n.id} className="closed-row">
                   <Avatar m={a} size={22} />
                   <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', gap:4 }}>
-                    <div className="body" style={{ fontSize:'.95rem', color:'var(--text2)' }}><Linked text={n.body} /></div>
+                    <ClampBody text={n.body} full={!!fTrash.q?.trim()} style={{ fontSize:'.95rem', color:'var(--text2)' }} />
                     <div className="meta" style={{ flexWrap:'wrap' }}>
                       <span className="pill">{n.status === 'open' ? '붙어 있던 것' : '정리된 것'}</span>
                       <span>{a?.name || '알 수 없음'} 적음</span>
@@ -1211,7 +1232,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
                   <div key={n.id} className="closed-row">
                     <span title={priv ? undefined : `${a?.name || '알 수 없음'} 적음`} style={{ display:'inline-flex' }}><Avatar m={a} size={22} /></span>
                     <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', gap:4 }}>
-                      <div className="body" style={{ fontSize:'.95rem', color: n.status === 'dropped' ? 'var(--text2)' : 'var(--text)' }}><Linked text={n.body} /></div>
+                      <ClampBody text={n.body} full={!!fClosed.q?.trim()} style={{ fontSize:'.95rem', color: n.status === 'dropped' ? 'var(--text2)' : 'var(--text)' }} />
                       {n.resolution && (
                         <div className="res">
                           {c && <span className="by" role="img" title={`${c.name} 작성`} aria-label={`${c.name} 작성`}><Avatar m={c} size={20} /></span>}
