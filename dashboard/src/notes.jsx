@@ -1067,9 +1067,11 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const queueN = useMemoN(() => meetingQueue(live).length, [live]);
   const groups = useMemoN(() => closedGroups(live), [live]);
   // 찾기의 '이름': 적은 사람 + 완료한 사람(정리된 것에 완료한 사람이 보이므로 그 이름으로도 찾아진다)
-  const namesOf = useCallbackN(n => [memberOf(n.created_by)?.name, n.status !== 'open' && n.closed_by ? memberOf(n.closed_by)?.name : null].filter(Boolean), [teamMembers]);
+  //   휴지통은 완료한 사람을 보여 주지 않으므로 적은 사람만(보이지 않는 이름으로 걸리면 왜 나왔는지 알 수 없다)
+  const namesOf = useCallbackN(n => [memberOf(n.created_by)?.name].filter(Boolean), [teamMembers]);
+  const namesClosed = useCallbackN(n => [memberOf(n.created_by)?.name, n.closed_by ? memberOf(n.closed_by)?.name : null].filter(Boolean), [teamMembers]);
   const closedAll = useMemoN(() => live.filter(n => n.status !== 'open'), [live]);
-  const groupsF = useMemoN(() => closedGroups(filterNotes(closedAll, fClosed, { dateKey:'closed_at', now, commentsOf, namesOf })), [closedAll, fClosed, now, commentsOf, namesOf]);
+  const groupsF = useMemoN(() => closedGroups(filterNotes(closedAll, fClosed, { dateKey:'closed_at', now, commentsOf, namesOf:namesClosed })), [closedAll, fClosed, now, commentsOf, namesClosed]);
   const trash = useMemoN(() => (notes || []).filter(n => n.deleted_at && inScope(n)).sort((x, y) => y.deleted_at.localeCompare(x.deleted_at)), [notes, inScope]);
   const trashF = useMemoN(() => filterNotes(trash, fTrash, { dateKey:'deleted_at', now, commentsOf, namesOf }), [trash, fTrash, now, commentsOf, namesOf]);
   const openCount = board.pinned.length + board.loose.length;
@@ -1212,7 +1214,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
                       <div className="body" style={{ fontSize:'.95rem', color: n.status === 'dropped' ? 'var(--text2)' : 'var(--text)' }}><Linked text={n.body} /></div>
                       {n.resolution && (
                         <div className="res">
-                          {c && <span className="by" title={`${c.name} 작성`} aria-label={`${c.name} 작성`}><Avatar m={c} size={20} /></span>}
+                          {c && <span className="by" role="img" title={`${c.name} 작성`} aria-label={`${c.name} 작성`}><Avatar m={c} size={20} /></span>}
                           <span className="res-t">{n.resolution}</span>
                         </div>)}
                       {commentsOf(n.id).length > 0 && <ClosedComments list={commentsOf(n.id)} memberOf={memberOf} userId={userId} now={now} />}

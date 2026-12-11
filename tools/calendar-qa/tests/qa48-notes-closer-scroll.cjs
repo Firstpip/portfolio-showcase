@@ -62,6 +62,13 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
     const found = await p.$$eval('.fpn .closed-row .body', ms => ms.map(m => m.textContent.slice(0, 12)));
     ok(`${name} 찾기: 완료한 사람 이름으로도 찾힘(적은 사람은 다름)`, found.some(t => t.startsWith('주간 회의')) && found.some(t => t.startsWith('라마바')), JSON.stringify(found));
     await p.fill('.fpn .lf-q input', '');
+    // 휴지통 찾기는 적은 사람 이름만 — 완료한 사람은 휴지통에 안 보이므로 그 이름으로 걸리면 안 됨
+    p.once('dialog', d => d.accept());
+    await p.locator('.fpn .closed-row', { hasText: '라마바 예약앱' }).locator('button:has-text("삭제")').click(); await p.waitForTimeout(400);
+    await p.click('.fpn .trashbtn'); await p.waitForTimeout(300);
+    const inTrash = async q => { await p.fill('.fpn section[aria-label="휴지통"] .lf-q input', q); await p.waitForTimeout(250); return p.$$eval('.fpn .closed-row .body', ms => ms.some(m => m.textContent.startsWith('라마바'))); };
+    ok(`${name} 휴지통 찾기: 완료한 사람(안 보임) 이름으론 안 걸리고 적은 사람 이름으론 걸림`, !(await inTrash('김가람')) && (await inTrash('이나래')));
+    await p.fill('.fpn section[aria-label="휴지통"] .lf-q input', ''); await p.click('.fpn button:has-text("정리된 것")'); await p.waitForTimeout(250);
 
     // 개인 보드: 이름 없이 '완료 · HH:MM'
     await p.click('.fpn .scope [role=tab]:has-text("개인")'); await p.waitForTimeout(150);
