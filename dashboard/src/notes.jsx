@@ -186,8 +186,8 @@ const NOTES_CSS = `
 .fpn-zoom .zoom-head{display:flex;align-items:center;gap:6px;font-size:.88rem;color:var(--text2)}
 .fpn-zoom .zoom-head .nm{color:var(--text);font-weight:600}
 .fpn-zoom .zoom-head .stale{color:var(--yellow);font-weight:600}
-.fpn-zoom .zoom-head .icon{width:36px;height:36px;display:grid;place-items:center;border:none;background:transparent;color:var(--text2);border-radius:8px;cursor:pointer}
-.fpn-zoom .zoom-head .icon:hover{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}
+.fpn-zoom .zoom-head .icon{width:40px;height:40px;display:grid;place-items:center;border:none;background:transparent;color:var(--text2);border-radius:8px;cursor:pointer}
+@media (hover:hover){.fpn-zoom .zoom-head .icon:hover{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}}   /* 손가락 기기는 누른 뒤에도 :hover 가 남아 회색 칸이 보였다 */
 .fpn-zoom .menu{position:absolute;right:0;top:calc(100% + 4px);min-width:150px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 30px var(--shadow);padding:5px;z-index:30}
 .fpn-zoom .menu button{display:block;width:100%;text-align:left;padding:.5rem .7rem;border:none;background:transparent;color:var(--text);font-size:.88rem;border-radius:6px;cursor:pointer}
 .fpn-zoom .menu button:hover{background:var(--surface2)}
@@ -216,6 +216,14 @@ const NOTES_CSS = `
   .fpn-meet .meet-count{font-size:.8rem}
 }
 .fpn-zoom .inrow .mini{min-height:40px;padding:.45rem .9rem}
+/* 크게 보기·모아 보기: 댓글 줄과 결론 줄을 같은 틀로(2026-12-11 사용자 요청 — 등록·완료 버튼 크기가 달라 두 입력칸 좌우 끝이 어긋났다).
+   버튼은 같은 폭·높이, 입력칸도 같은 높이. 버튼 색 규칙은 '지금 누를 수 있으면 채움': 완료는 결론 없이도 되니 늘 채움,
+   등록은 댓글을 적었을 때만 채움(비어 있으면 옅게 — 눌리지 않는다). */
+.fpn-zoom .inrow{gap:8px}
+.fpn-zoom .inrow .field{height:44px;box-sizing:border-box;padding:0 .8rem;font-size:1rem;border-radius:10px}
+.fpn-zoom .inrow > button{flex:none;width:72px;height:44px;min-height:0;padding:0;border-radius:10px;font-size:.95rem;font-weight:600;line-height:1}
+.fpn-zoom .inrow > button.mini.on:not(:disabled){background:var(--accent);border-color:var(--accent);color:#fff}
+.fpn-zoom .inrow > button.mini.on:not(:disabled):hover{background:var(--accent);filter:brightness(1.08)}
 /* 손가락으로 누르는 기기: 누르는 곳 최소 40px, 글자 14px 이상 (2026-12-10 사용성 검토) */
 @media (pointer:coarse){
   .fpn .mini{min-height:40px;padding:.45rem .85rem;font-size:14px;border-radius:10px}
@@ -234,7 +242,8 @@ const NOTES_CSS = `
 @media (pointer:coarse){
   .fpn .pinhead{min-height:40px;font-size:13px}
   .tlink{min-height:40px;font-size:14px;padding:.4rem .6rem}
-  .cmt-head .tlink{min-height:32px;font-size:13px}
+  .cmt-head .tlink{min-height:40px;font-size:13px;margin:-8px -6px -8px auto}   /* 누르는 곳 40px, 줄 높이는 그대로 */
+  .fpn-zoom .zoom-head .icon{width:44px;height:44px}
   .inrow .mini{min-height:44px}
   .fpn .cmt-peek{min-height:40px;font-size:14px;box-sizing:border-box}
   .cmt-body{font-size:15px}
@@ -466,6 +475,8 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
   }, [note.body, more, mode, wide]);
   const canMore = wide ? false : (multi || cut);       // PC 는 펼치기 대신 크게 보기
   const zoom = wide && onZoom;
+  // 댓글·완료는 폰에서도 크게 보기 창으로(2026-12-11 사용자 요청 — 알림을 눌러 뜨는 창과 같은 곳). 폰에서 본문을 누르면 접기/펼치기는 그대로.
+  const pop = onZoom ? f => onZoom(note, f) : null;
   // PC: 카드 빈 곳·본문을 누르면 크게 보기(버튼·링크·입력칸은 제외, 글자를 드래그해 고르는 중이면 열지 않음)
   const cardClick = e => { if (!zoom || mode) return; if (e.target.closest('button, a, input, textarea, [role=menu]')) return; if (String(window.getSelection?.() || '')) return; onZoom(note); };
   const toggle = e => { if (e.target.closest('a')) return; if (canMore) setMore(m => !m); };
@@ -503,7 +514,7 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
         <Comments list={comments} memberOf={memberOf} userId={userId} now={now} autoFocus
           onAdd={b => onComment(note, b)} onRemove={onUncomment} />
       ) : (wide || more) && last && (
-        <button type="button" className="cmt-peek" onClick={() => zoom ? onZoom(note, 'comment') : setShowCmt(true)} aria-label={`댓글 ${comments.length}개 보기`}>
+        <button type="button" className="cmt-peek" onClick={() => pop ? pop('comment') : setShowCmt(true)} aria-label={`댓글 ${comments.length}개 보기`}>
           <span className="nm">{memberOf(last.created_by)?.name || '알 수 없음'}</span>
           <span className="txt">{last.body}</span>
           {comments.length > 1 && <span className="more">+{comments.length - 1}</span>}
@@ -531,9 +542,9 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
         </div>
         {mode !== 'edit' && (
           <div className="acts">
-            <button type="button" className={`mini${showCmt ? ' on' : ''}`} aria-expanded={zoom ? undefined : showCmt} onClick={() => zoom ? onZoom(note, 'comment') : setShowCmt(v => !v)}>
+            <button type="button" className={`mini${showCmt ? ' on' : ''}`} aria-expanded={pop ? undefined : showCmt} onClick={() => pop ? pop('comment') : setShowCmt(v => !v)}>
               댓글{comments.length ? <span style={{ fontVariantNumeric:'tabular-nums', marginLeft:4 }}>{comments.length}</span> : null}</button>
-            {!note.pinned && mode !== 'close' && <button type="button" className="mini" onClick={() => zoom ? onZoom(note, 'resolve') : (setDraft(''), setMode('close'))}>완료</button>}
+            {!note.pinned && mode !== 'close' && <button type="button" className="mini" onClick={() => pop ? pop('resolve') : (setDraft(''), setMode('close'))}>완료</button>}
             {(
               <div ref={menuRef} style={{ position:'relative' }}>
                 <button type="button" className="icon" aria-label="더 보기" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(o => !o)}><DotsIcon /></button>
@@ -672,11 +683,8 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
     const k = e => { if (e.key === 'Escape') { e.stopPropagation(); onExit(); } };
     window.addEventListener('keydown', k, true);
     document.body.style.overflow = 'hidden';
-    // 폰 자판이 올라오면 시트 아래가 자판에 가려진다(iOS 는 화면 높이를 줄이지 않음) → 보이는 영역 바닥에 맞춘다
-    const vv = window.visualViewport;
-    const fit = () => { const el = boxRef.current?.parentElement; if (!el || !vv) return; const hidden = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); el.style.bottom = hidden ? hidden + 'px' : ''; el.style.top = hidden ? 'auto' : ''; el.style.height = hidden ? vv.height + 'px' : ''; };
-    vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
-    return () => { window.removeEventListener('keydown', k, true); vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); document.body.style.overflow = ''; prev?.focus?.(); };
+    // 폰 자판에 시트가 가려지지 않게 맞추는 것은 keyboard.mjs 가 모든 창에 공통으로 한다
+    return () => { window.removeEventListener('keydown', k, true); document.body.style.overflow = ''; prev?.focus?.(); };
   }, []);
   // 결론 칸은 PC 만 자동 포커스 — 폰에서 매 장마다 자판이 올라오면 내용·버튼이 가려진다
   useEffectN(() => { setRes(''); if (!coarse()) inputRef.current?.focus({ preventScroll:true }); }, [i]);

@@ -2,6 +2,7 @@ import { CalendarPage, CalendarToday } from './calendar.jsx';
 import { NotesPage, useNotesBadge } from './notes.jsx';
 // 날짜 규칙(한국 달력일) — 'YYYY-MM-DD' 를 만들거나 비교하는 코드는 전부 이 모듈을 쓴다 (src/dates.mjs 머리말 참조)
 import { runMove } from './move.mjs';
+import { installKeyboardFit } from './keyboard.mjs';
 import { freeMaintInfo, freeMaintDefault, freeMaintInitialChoice, freeMaintUntilToStore, addFreeDays, parseFreeDays, FREE_MAINT_PRESETS, FREE_MAINT_SMALL_LIMIT, FREE_MAINT_MAX_DAYS } from './maintenance.mjs';
 import { kstParts, kstToIso, kstDateStr, kstStartOfDay, isYmd, addDaysYmd, daysBetweenYmd, daysBetweenKst, scheduleFrom } from './dates.mjs';
 import { visitSessions, buildCross } from './visits.mjs';
@@ -6429,4 +6430,5 @@ function Root() {
 }
 
 // 옛 주소(firstpip.github.io)면 새 주소로 옮기는 단계에 따라 띠를 띄우거나 정리 후 이동 — src/move.mjs
+installKeyboardFit();   // 폰 자판에 아래 창(시트)이 가려지지 않게 — 모든 창 공통
 if (!runMove(supabase)) ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
