@@ -1,4 +1,4 @@
-import { CalendarPage, CalendarToday } from './calendar.jsx';
+import { CalendarPage, CalendarToday, openPushSheet } from './calendar.jsx';
 import { NotesPage, useNotesBadge } from './notes.jsx';
 // 날짜 규칙(한국 달력일) — 'YYYY-MM-DD' 를 만들거나 비교하는 코드는 전부 이 모듈을 쓴다 (src/dates.mjs 머리말 참조)
 import { runMove } from './move.mjs';
@@ -5661,6 +5661,9 @@ function App({ session }) {
         <div className="fade-in app-top" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1.25rem', flexWrap:'wrap', gap:'0.75rem', position:'relative', zIndex:50 }}>
           <AppBrand connected={connected} current="notes" onGo={(name) => navigate({ name })} />
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+            {/* 알림 설정 — 캘린더의 🔔 와 같은 창(calendar.jsx openPushSheet → push.mjs). 포스트잇 알림도 여기서 켜고 끈다 (2026-12-11) */}
+            <button onClick={() => openPushSheet({ supabase, memberId: currentMember?.id || null, toast })} title="알림 설정" aria-label="알림 설정"
+              style={btn.secondary({ padding:'0.4rem 0.55rem', lineHeight:1 })}>🔔</button>
             <button onClick={toggleTheme} title={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
               style={btn.secondary({ padding:'0.4rem 0.55rem', lineHeight:1 })}>{theme === 'dark' ? '☀️' : '🌙'}</button>
             <UserMenu session={session} currentMember={currentMember} displayName={displayName} isAdmin={isAdmin}

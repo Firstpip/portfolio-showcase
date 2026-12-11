@@ -72,6 +72,21 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   ok('알림 설정에 포스트잇 알림(기본 켬)', (await r.textContent('#sheet')).includes('포스트잇 알림') && await r.$eval('#p-notes', e => e.checked));
   await r.click('#p-notes'); await r.waitForTimeout(500);
   ok('끄면 이 기기 구독에 저장', await r.evaluate(() => window.__mock.DB.push_subscriptions.find(x => x.endpoint === 'https://push.example.test/qa')?.notes_alerts === false) && !(await r.$eval('#p-notes', e => e.checked)));
+  // 포스트잇 탭에도 🔔(같은 알림 설정 창, push.mjs) — 2026-12-11
+  await r.evaluate(() => { location.hash = 'notes'; }); await r.waitForSelector('.fpn .card');
+  await r.click('button[aria-label="알림 설정"]'); await r.waitForSelector('.fpcal .ovl:not([hidden]) #p-notes');
+  ok('포스트잇 탭 🔔 → 같은 알림 설정 창(방금 끈 포스트잇 알림이 꺼진 채)', !(await r.$eval('.fpcal .ovl:not([hidden]) #p-notes', e => e.checked)));
+  await r.click('.fpcal .ovl:not([hidden]) #p-notes'); await r.waitForTimeout(500);
+  ok('포스트잇 탭에서 켜도 저장', await r.evaluate(() => window.__mock.DB.push_subscriptions.find(x => x.endpoint === 'https://push.example.test/qa')?.notes_alerts === true));
+  await r.keyboard.press('Escape'); await r.waitForTimeout(200);
+  ok('Esc 로 닫히고 포스트잇 탭 그대로', await r.evaluate(() => document.querySelector('.fpcal .ovl').hidden && !!document.querySelector('.fpn')));
+  // 휴지통 버튼: 정리된 것일 때 '붙어 있는 것/정리된 것' 줄 오른쪽 끝, 누르면 휴지통·다시 누르면 정리된 것
+  await r.click('.fpn .seg button:has-text("정리된 것")'); await r.waitForTimeout(250);
+  const tb = await r.evaluate(() => { const t = document.querySelector('.fpn .trashbtn').getBoundingClientRect(), sg = document.querySelector('.fpn .seg').getBoundingClientRect(), tools = document.querySelector('.fpn .tools').getBoundingClientRect();
+    return { sameRow: Math.abs((t.top + t.bottom) / 2 - (sg.top + sg.bottom) / 2) < 4, right: Math.round(tools.right - t.right) }; });
+  ok('휴지통 🗑: 보기 탭과 같은 줄 오른쪽 끝', tb.sameRow && tb.right <= 1, JSON.stringify(tb));
+  await r.click('.fpn .trashbtn'); await r.waitForTimeout(200);
+  ok('🗑 누르면 휴지통, 다시 누르면 정리된 것', !!(await r.$('.fpn section[aria-label="휴지통"]')) && (await r.click('.fpn .trashbtn'), await r.waitForTimeout(200), !(await r.$('.fpn section[aria-label="휴지통"]'))));
 
   // 5) 폰: 카드의 댓글·완료도 크게 보기 창으로(알림을 눌러 뜨는 창과 같은 곳, 2026-12-11). 본문을 누르면 접기/펼치기는 그대로
   const f = await (await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: true, isMobile: true })).newPage();

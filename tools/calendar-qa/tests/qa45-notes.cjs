@@ -226,7 +226,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   await p.click('.fpn .lf-p button:has-text("전체")'); await p.waitForTimeout(150);
   // 휴지통: 같은 막대, 지운 날 기준·조건은 따로
   await p.fill('.fpn .lf-q input', '견적'); await p.waitForTimeout(100);
-  await p.click('.fpn .lf-trash'); await p.waitForTimeout(200);
+  await p.click('.fpn .trashbtn'); await p.waitForTimeout(200);
   ok('휴지통에도 찾기 막대(조건은 따로)', !!(await p.$('.fpn .lf-q input')) && (await p.inputValue('.fpn .lf-q input')) === '');
   const trashAll = (await closedRows()).length;
   await p.fill('.fpn .lf-q input', '박다온'); await p.waitForTimeout(150);
@@ -287,7 +287,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   const ra = await p.locator('.fpn .closed-row .rowacts').first().evaluate(r => { const b = [...r.querySelectorAll('button')].map(x => x.getBoundingClientRect()); return b.length === 2 && Math.abs(b[0].top - b[1].top) < 2 && Math.abs(b[0].height - b[1].height) < 2 && b[1].left > b[0].right; });
   ok('정리된 것: 다시 붙이기·삭제 나란히', ra);
   // 7-3) 휴지통: 정리된 것 위 링크 → 지운 것 목록(지운 사람·언제), 복구는 내 것만, 복구하면 원래 자리로
-  await p.click('.fpn .trashhead button:has-text("휴지통")'); await p.waitForTimeout(150);
+  await p.click('.fpn .trashbtn'); await p.waitForTimeout(150);
   const tr = await p.textContent('.fpn section[aria-label="휴지통"]');
   ok('휴지통: 지운 것 + 지운 사람', tr.includes('공기청정기') && /박다온 삭제/.test(tr) && /김가람 삭제/.test(tr), tr.slice(0, 200));
   ok('휴지통: 모든 줄에 복구', (await p.locator('.fpn section[aria-label="휴지통"] .closed-row button:has-text("복구")').count()) === (await p.locator('.fpn section[aria-label="휴지통"] .closed-row').count()));

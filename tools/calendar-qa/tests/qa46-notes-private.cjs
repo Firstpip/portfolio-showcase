@@ -105,7 +105,7 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   await p.locator('.fpn .card', { hasText: '제안서 초안 목차' }).locator('[role=menuitem]:has-text("삭제")').click(); await p.waitForTimeout(250);
   await p.click('.fpn .seg button:has-text("정리된 것")'); await p.waitForTimeout(200);
   ok('개인 정리된 것 = 개인 것만', (await p.$$eval('.fpn .closed-row', rs => rs.map(r => r.textContent))).every(t => t.includes('개인 할 일')) && (await p.$$('.fpn .closed-row')).length === 1);
-  await p.click('.fpn .lf-trash'); await p.waitForTimeout(150);
+  await p.click('.fpn .trashbtn'); await p.waitForTimeout(150);
   ok('개인 휴지통 = 개인 것만', (await p.$$eval('.fpn .closed-row', rs => rs.map(r => r.textContent))).every(t => t.includes('제안서 초안')) && (await p.$$('.fpn .closed-row')).length === 1);
   await go('공유');
   ok('공유 휴지통엔 개인 것 없음', !(await p.textContent('.fpn')).includes('제안서 초안 목차'));

@@ -143,7 +143,9 @@ const NOTES_CSS = `
 .fpn .lf-d input{border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:.85rem;padding:.3rem .5rem}
 .fpn .lf-r{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2)}
 .fpn .lf-r b{color:var(--text)}
-.fpn .lf-trash{flex:none;margin-left:auto}
+.fpn .trashbtn{flex:none;margin-left:auto;padding:.4rem .55rem;line-height:1;border-radius:var(--radius-lg);border:1px solid var(--border);background:transparent;color:var(--text2);font-size:var(--text-base);cursor:pointer}
+.fpn .trashbtn[aria-pressed="true"]{border-color:color-mix(in srgb,var(--accent) 60%,var(--border));background:color-mix(in srgb,var(--accent) 12%,transparent)}
+@media (pointer:coarse){.fpn .trashbtn{min-width:44px;min-height:40px}}
 .fpn section[aria-label="휴지통"] .lf{margin-bottom:10px}
 .fpn .trashhead{flex-wrap:wrap}
 @media (max-width:640px){
@@ -1068,6 +1070,11 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
             모아 보기
           </button>
         )}
+        {/* 휴지통: 정리된 것을 볼 때 이 줄 오른쪽 끝(붙어 있는 것일 때 모아 보기 자리). 프로젝트 탭 🗑 과 같은 모양 (2026-12-11 사용자 요청) */}
+        {view !== 'open' && (
+          <button type="button" className="trashbtn" aria-pressed={view === 'trash'} onClick={() => setView(v => v === 'trash' ? 'closed' : 'trash')}
+            title={`휴지통${trash.length ? ` ${trash.length}개` : ''} · 지운 포스트잇 복구`} aria-label={`휴지통${trash.length ? ` ${trash.length}개` : ''}`}>🗑</button>
+        )}
       </div>
 
       {view === 'open' ? (
@@ -1124,9 +1131,6 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
         <>
         <div className="trashhead" style={{ alignItems:'flex-start' }}>
           {closedAll.length > 0 ? <ListFilter value={fClosed} onChange={setFClosed} dateLabel="완료한 날" found={groupsF.reduce((s, g) => s + g.items.filter(byWho).length, 0)} capped={closedAll.length >= CLOSED_LIMIT ? CLOSED_LIMIT : 0} /> : <div style={{ flex:1 }} />}
-          <button type="button" className="tlink lf-trash" onClick={() => setView('trash')}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign:'-2px', marginRight:4 }}><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-            휴지통{trash.length ? ` ${trash.length}` : ''}</button>
         </div>
         {groupsF.length === 0 ? (
           <div style={{ padding:'2.5rem 1rem', textAlign:'center', color:'var(--text2)', fontSize:'.92rem' }}>{closedAll.length ? '조건에 맞는 포스트잇이 없어요.' : '아직 정리한 포스트잇이 없어요.'}</div>
