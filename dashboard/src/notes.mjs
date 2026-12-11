@@ -161,3 +161,6 @@ export function filterNotes(notes, { q = '', period = 'all', from = '', to = '' 
   });
 }
 export const filterActive = f => !!(f && (String(f.q || '').trim() || (f.period && f.period !== 'all' && periodRange(f.period, new Date(), f.from, f.to))));
+
+// 정리된 것에서 완료한 시각(같은 날 묶음 아래라 'HH:MM'만, 한국 시각)
+export const kstTime = iso => kstParts(iso)?.time || '';

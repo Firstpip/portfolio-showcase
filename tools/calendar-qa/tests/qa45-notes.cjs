@@ -169,7 +169,8 @@ const { chromium } = require(process.env.PW_CORE || 'playwright-core');
   await p.waitForTimeout(500);
   await p.fill('.fpm input.field', '다음 달부터 기준표 v2'); await p.press('.fpm input.field', 'Enter'); await p.waitForTimeout(300);
   const gone = await p.textContent('.fpm');
-  ok('남이 먼저 닫은 것은 안내 + 결론 보임', /이미 완료됐어요/.test(gone) && !/님이 '완료'/.test(gone) && gone.includes('메신저에서 정리됨'), gone.slice(0, 120));
+  // 2026-12-11 사용자 요청으로 누가 완료했는지 다시 보임(12-10 엔 뺐었다)
+  ok('남이 먼저 닫은 것은 안내(완료한 사람) + 결론 보임', /김가람님이 먼저 완료했어요/.test(gone) && gone.includes('메신저에서 정리됨'), gone.slice(0, 120));
   const total1 = await p.textContent('.fpm .meet-count');
   ok('모아 보기도 크게 보기와 같은 종이(적은 사람 색·위 띠)', await p.$eval('.fpm.zoom', z => getComputedStyle(z).getPropertyValue('--pc').trim() !== '' && getComputedStyle(z, '::before').height === '12px' && z.closest('.fpn-zoom') !== null));
   ok('새로 붙은 메모가 뒤에 추가(전체 수 +1)', Number(total1.split('/')[1]) === Number(total0.split('/')[1]) + 1, `${total0} → ${total1}`);

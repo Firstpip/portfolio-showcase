@@ -8,7 +8,7 @@
 //   가리는 일은 DB(RLS·감사 로그 정책, migrations/20261211120000_team_notes_private.sql)가 한다 — 화면은 표시만.
 // DB: supabase/migrations/20261210120000_team_notes.sql (본문·고정·삭제는 적은 사람만 — 트리거가 막는다)
 // 판단 코드: ./notes.mjs (notes.test.mjs 가 시험)
-import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
+import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, kstTime, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
 const { useState: useStateN, useEffect: useEffectN, useLayoutEffect: useLayoutEffectN, useRef: useRefN, useMemo: useMemoN, useCallback: useCallbackN } = React;
 
 const T = 'team_notes';
@@ -125,6 +125,12 @@ const NOTES_CSS = `
 .fpn .cmt-peek:focus-visible{outline:2px solid var(--accent)}
 .fpn .closed-row{display:flex;gap:12px;padding:12px 2px;border-bottom:1px solid var(--border)}
 .fpn .closed-row:last-child{border-bottom:none}
+.fpn .closed-row .res{font-size:.92rem;line-height:1.55;padding:6px 10px;border-radius:8px;background:var(--surface2);overflow-wrap:anywhere;word-break:keep-all}
+/* 결론 쓴 사람 배지 */
+.fpn .closed-row .res{display:flex;align-items:flex-start;gap:8px}
+.fpn .closed-row .res .by{flex:none;display:inline-flex;margin-top:1px}   /* 이름 없이 동그라미 배지만(12-11 사용자 요청), 이름은 아래 줄·마우스 올리면 */
+.fpn .closed-row .res .res-t{flex:1;min-width:0}
+.fpn .closed-row .meta .who-done{color:var(--text);font-weight:600}
 .fpn .rowacts{flex:none;display:flex;gap:6px;align-items:flex-start}
 .fpn .trashhead{display:flex;align-items:center;gap:8px;margin:0 0 8px;max-width:960px}
 .fpn .trashhead .hint{margin-left:auto;font-size:.78rem;color:var(--text2)}
@@ -202,6 +208,19 @@ const NOTES_CSS = `
 .fpn-zoom .zoom-gone{font-size:.92rem;padding:10px 12px;border-radius:10px;background:var(--surface2);color:var(--text2)}
 .fpn-zoom .zoom-sec{font-size:.8rem;font-weight:600;color:var(--text2);margin-bottom:6px}
 .fpn-zoom .zoom-cmts .cmts{border-top:none;padding-top:0}
+/* 크게 보기·모아 보기 나눔(2026-12-11): 머리줄·아래 입력 줄은 붙박이, 가운데(본문·댓글)만 굴린다.
+   아이들이 줄어들지 않게(flex:none) — 줄어든 상자 밖으로 글자가 넘쳐 아래 줄과 겹치던 원인. 가운데만 줄어들고 그 안에서 굴린다.
+   창 자체 굴림(overflow:auto)은 남겨 둔다: 아주 낮은 화면(가로 폰 + 자판)에서 머리줄+입력 줄만으로도 넘치면 창째 굴러야 입력 줄에 닿는다. */
+.fpn-zoom .zoom.split > *,.fpn-zoom .zoom.split::before{flex:none}
+.fpn-zoom .zoom.split > .zoom-scroll{flex:0 1 auto;min-height:min(4.5rem,100%);overflow-y:auto;overscroll-behavior:contain;
+  margin:-4px calc(var(--zp) * -1);padding:4px var(--zp);display:flex;flex-direction:column;gap:16px}
+.fpn-zoom .zoom-scroll > *{flex:none}
+.fpn-zoom .zoom-scroll.down{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
+.fpn-zoom .zoom-scroll.up{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 20px);mask-image:linear-gradient(to bottom,transparent,#000 20px)}
+.fpn-zoom .zoom-scroll.up.down{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 20px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 20px,#000 calc(100% - 28px),transparent)}
+.fpn-zoom .zoom.split .cmts{max-height:none;overflow:visible}
+.fpn-zoom .zoom-foot{display:flex;flex-direction:column;gap:8px;position:relative}
+.fpn-zoom .zoom-foot.more::before{content:'';position:absolute;left:calc(var(--zp) * -1);right:calc(var(--zp) * -1);top:-9px;height:1px;background:color-mix(in srgb,var(--pc) 24%,var(--border))}
 .fpn-zoom .zoom-cmts .field{width:100%;box-sizing:border-box;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;padding:.6rem .75rem;font:inherit;font-size:.95rem;outline:none}
 .fpn-zoom .zoom-cmts .field:focus{border-color:var(--accent)}
 .fpn-zoom .inrow input.field{background:var(--surface)}
@@ -304,6 +323,20 @@ function useAutoGrow(value, max = 320) {
   return ref;
 }
 
+// 크게 보기·모아 보기의 가운데(본문·댓글) 칸이 위·아래로 더 굴릴 게 있는지 — 가장자리를 흐리게 하고 입력 줄 위에 선을 긋는 데 쓴다
+function useScrollEdges(ref, deps) {
+  const [edge, setEdge] = useStateN({ up:false, down:false });
+  useLayoutEffectN(() => {
+    const el = ref.current; if (!el) return;
+    const f = () => { const up = el.scrollTop > 1, down = el.scrollTop + el.clientHeight < el.scrollHeight - 1; setEdge(e => (e.up === up && e.down === down ? e : { up, down })); };
+    f(); el.addEventListener('scroll', f, { passive:true });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(f) : null;
+    if (ro) { ro.observe(el); for (const c of el.children) ro.observe(c); }
+    return () => { el.removeEventListener('scroll', f); ro?.disconnect(); };
+  }, deps);   // eslint-disable-line react-hooks/exhaustive-deps
+  return edge;
+}
+
 // ───────── 붙이기 칸 ─────────
 // 붙이는 곳은 지금 보는 보드(공유/개인). 쓰던 글도 보드마다 따로 남는다.
 function Composer({ onSubmit, priv }) {
@@ -346,7 +379,8 @@ function Composer({ onSubmit, priv }) {
 
 // ───────── 댓글 ─────────
 // 한 줄 의견. 고치기 없이 지우기만(적은 사람). 입력칸 오른쪽에 [등록] — 결론 입력과 같은 모양.
-function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, autoFocus, big }) {
+// part: 'list'(목록만) | 'form'(입력 줄만) | 없음(둘 다). 크게 보기는 목록을 본문과 같이 굴리고 입력 줄은 창 아래에 붙여 둔다.
+function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, autoFocus, big, part }) {
   const [text, setText] = useStateN('');
   const [busy, setBusy] = useStateN(false);
   const body = text.trim();
@@ -355,6 +389,13 @@ function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, auto
     setBusy(true); const ok = await onAdd(body); setBusy(false);
     if (ok) setText('');
   };
+  const form = !readOnly && part !== 'list' && (
+    <form className="inrow" onSubmit={e => { e.preventDefault(); submit(); }}>
+      <input className="field" value={text} maxLength={MAX_COMMENT} placeholder="댓글 달기" aria-label="댓글" autoFocus={autoFocus && !coarse()} enterKeyHint="send"
+        onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault(); }} />
+      <button type="submit" className="mini on" disabled={!body || busy}>등록</button>
+    </form>);
+  if (part === 'form') return form || null;
   return (
     <div className="cmts" style={big ? { fontSize:'1rem' } : null}>
       {list.map(c => { const m = memberOf(c.created_by); return (
@@ -366,13 +407,7 @@ function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, auto
             <div className="cmt-body"><Linked text={c.body} /></div>
           </div>
         </div>); })}
-      {!readOnly && (
-        <form className="inrow" onSubmit={e => { e.preventDefault(); submit(); }}>
-          <input className="field" value={text} maxLength={MAX_COMMENT} placeholder="댓글 달기" aria-label="댓글" autoFocus={autoFocus && !coarse()} enterKeyHint="send"
-            onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault(); }} />
-          <button type="submit" className="mini on" disabled={!body || busy}>등록</button>
-        </form>
-      )}
+      {form}
     </div>
   );
 }
@@ -577,8 +612,9 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
   const [busy, setBusy] = useStateN(false);
   const [menu, setMenu] = useStateN(false);
   const dirty = useRefN(false);
-  const resRef = useRefN(null), boxRef = useRefN(null);
+  const resRef = useRefN(null), boxRef = useRefN(null), scrollRef = useRefN(null);
   const editRef = useAutoGrow(edit ?? '', 420);
+  const toBottom = useRefN(false);   // 내가 댓글을 달면 목록 끝(새 댓글)으로 굴린다
   dirty.current = !!(res.trim() || edit !== null);
   // 다른 포스트잇으로 넘어가면 입력을 비운다
   useEffectN(() => { setRes(''); setEdit(null); setMenu(false); }, [note?.id]);
@@ -600,17 +636,21 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
     return () => window.removeEventListener('keydown', k, true);
   }, [menu, edit, onExit]);
 
+  useEffectN(() => { if (toBottom.current) { toBottom.current = false; scrollRef.current?.scrollTo({ top:scrollRef.current.scrollHeight, behavior:'smooth' }); } }, [comments.length]);
+  const edge = useScrollEdges(scrollRef, [note?.id, edit !== null, comments.length, note?.status, note?.deleted_at]);
+
   if (!note) return null;
   const age = noteAge(note.created_at, now);
   const priv = isPrivate(note);
-  const gone = note.deleted_at ? `${memberOf(note.deleted_by)?.name || '다른 사람'}님이 지웠어요.` : note.status !== 'open' ? '이미 완료됐어요.' : null;
+  const gone = note.deleted_at ? `${memberOf(note.deleted_by)?.name || '다른 사람'}님이 지웠어요.`
+    : note.status !== 'open' ? (note.closed_by && note.closed_by !== userId ? `${memberOf(note.closed_by)?.name || '다른 사람'}님이 완료했어요.` : '완료됐어요.') : null;
   const run = async fn => { setBusy(true); const ok = await fn(); setBusy(false); return ok; };
   const done = async () => { if (await run(() => onClose(note, 'done', res))) onExit(); };
   const saveEdit = async () => { const b = cleanBody(edit || ''); if (!b || b.length > MAX_BODY) return; if (b === note.body) { setEdit(null); return; } if (await run(() => onEdit(note, b))) setEdit(null); };
 
   return (
     <div className="fpm-back fpn-zoom" onMouseDown={e => { if (e.target === e.currentTarget && !dirty.current) onExit(); }}>
-      <div ref={boxRef} tabIndex={-1} className={`fpm zoom${priv ? ' priv' : ''}`} role="dialog" aria-modal="true" aria-label={priv ? '개인 포스트잇(나만 보기)' : `${member?.name || '알 수 없음'}의 포스트잇`}
+      <div ref={boxRef} tabIndex={-1} className={`fpm zoom split${priv ? ' priv' : ''}`} role="dialog" aria-modal="true" aria-label={priv ? '개인 포스트잇(나만 보기)' : `${member?.name || '알 수 없음'}의 포스트잇`}
         style={member?.color ? { '--pc':member.color } : null}>
         <div className="zoom-head">
           {priv ? <span className="lock"><LockIcon size={15} />개인</span> : <><Avatar m={member} size={26} /><span className="nm">{member?.name || '알 수 없음'}</span></>}
@@ -636,28 +676,39 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
           </div>
         </div>
 
-        {edit !== null ? (
-          <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+        {/* 가운데 칸만 굴린다(2026-12-11 사용자 제보: 본문이 아주 길면 댓글·결론 입력 줄이 본문 위에 겹쳐 떴다 —
+            세로 flex 안의 본문 상자가 창 높이에 맞춰 줄어들고 글자는 그 밖으로 넘쳐 그려졌다).
+            머리줄(이름·⋯·X)은 위에, 댓글·결론 입력 줄(또는 수정의 저장·취소)은 아래에 붙여 두고, 본문·댓글 목록만 그 사이에서 굴린다. */}
+        <div ref={scrollRef} className={`zoom-scroll${edge.up ? ' up' : ''}${edge.down ? ' down' : ''}`}>
+          {edit !== null ? (
             <textarea ref={editRef} className="field zoom-edit" value={edit} autoFocus aria-label="포스트잇 수정" onChange={e => setEdit(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposingKey(e)) { e.preventDefault(); saveEdit(); } }} />
+          ) : <div className="zoom-body"><Linked text={note.body} /></div>}
+
+          {gone && <div className="zoom-gone">{gone}{note.resolution ? <> 결론: {note.resolution}</> : null}</div>}
+
+          {comments.length > 0 && (
+            <div className="zoom-cmts">
+              <div className="zoom-sec">댓글 {comments.length}</div>
+              <Comments part="list" list={comments} memberOf={memberOf} userId={userId} now={now} readOnly={!!gone} onRemove={onUncomment} />
+            </div>
+          )}
+        </div>
+
+        {edit !== null ? (
+          <div className={`zoom-foot${edge.down ? ' more' : ''}`}>
             <div style={{ display:'flex', gap:6, justifyContent:'flex-end', alignItems:'center' }}>
               <span className="fpn-edit-hint" style={{ marginRight:'auto' }}>⌘/Ctrl + Enter 저장 · Esc 취소</span>
               <button type="button" className="mini" onClick={() => setEdit(null)}>취소</button>
               <button type="button" className="mini on" disabled={busy || !cleanBody(edit) || edit.length > MAX_BODY} onClick={saveEdit}>저장</button>
             </div>
           </div>
-        ) : <div className="zoom-body"><Linked text={note.body} /></div>}
-
-        {gone && <div className="zoom-gone">{gone}{note.resolution ? <> 결론: {note.resolution}</> : null}</div>}
-
-        <div className="zoom-cmts">
-          <div className="zoom-sec">댓글{comments.length ? ` ${comments.length}` : ''}</div>
-          <Comments list={comments} memberOf={memberOf} userId={userId} now={now} readOnly={!!gone}
-            onAdd={b => onComment(note, b)} onRemove={onUncomment} />
-        </div>
-
-        {!gone && !note.pinned && edit === null && (
-          <ResolveRow big inputRef={resRef} value={res} onChange={setRes} busy={busy} onDone={done} />
+        ) : !gone && (
+          <div className={`zoom-foot${edge.down ? ' more' : ''}`}>
+            <Comments part="form" list={comments} memberOf={memberOf} userId={userId} now={now}
+              onAdd={async b => { toBottom.current = true; const ok = await onComment(note, b); if (!ok) toBottom.current = false; return ok; }} />
+            {!note.pinned && <ResolveRow big inputRef={resRef} value={res} onChange={setRes} busy={busy} onDone={done} />}
+          </div>
         )}
       </div>
     </div>
@@ -673,7 +724,7 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
   const [res, setRes] = useStateN('');
   const [busy, setBusy] = useStateN(false);
   const [tally, setTally] = useStateN({ done:0, dropped:0, later:[] });
-  const boxRef = useRefN(null), inputRef = useRefN(null);
+  const boxRef = useRefN(null), inputRef = useRefN(null), scrollRef = useRefN(null);
 
   // 보는 중에 새로 붙은 메모는 뒤에 이어 붙인다
   useEffectN(() => {
@@ -689,10 +740,11 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
     return () => { window.removeEventListener('keydown', k, true); document.body.style.overflow = ''; prev?.focus?.(); };
   }, []);
   // 결론 칸은 PC 만 자동 포커스 — 폰에서 매 장마다 자판이 올라오면 내용·버튼이 가려진다
-  useEffectN(() => { setRes(''); if (!coarse()) inputRef.current?.focus({ preventScroll:true }); }, [i]);
+  useEffectN(() => { setRes(''); if (scrollRef.current) scrollRef.current.scrollTop = 0; if (!coarse()) inputRef.current?.focus({ preventScroll:true }); }, [i]);
 
   const id = queue[i], note = id ? byId.get(id) : null, finished = i >= queue.length;
   const goneBy = note && (note.deleted_at || note.status !== 'open') ? note : null;   // 다른 사람이 먼저 정리했거나 적은 사람이 지움
+  const edge = useScrollEdges(scrollRef, [i, finished, !!goneBy, note ? commentsOf(note.id).length : 0, queue.length]);
   const act = async (status) => {
     if (busy || !note) return;
     setBusy(true);
@@ -713,7 +765,7 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
   return (
     <div className="fpm-back fpn-zoom fpn-meet">
       {/* 크게 보기와 같은 종이: 지금 장을 적은 사람 색으로 물들고 위에 띠. 끝 화면은 무채색 */}
-      <div ref={boxRef} className="fpm zoom" role="dialog" aria-modal="true" aria-label="모아 보기"
+      <div ref={boxRef} className="fpm zoom split" role="dialog" aria-modal="true" aria-label="모아 보기"
         style={!finished && author?.color ? { '--pc':author.color } : null}>
         <div className="zoom-head">
           {!finished && note ? (<>
@@ -730,8 +782,8 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
         </div>
         <div className="bar" aria-hidden="true"><i style={{ width:`${pct}%` }} /></div>
 
-        {finished ? (
-          <div style={{ display:'flex', flexDirection:'column', gap:14, padding:'8px 0' }}>
+        {finished ? (<>
+          <div ref={scrollRef} className={`zoom-scroll${edge.up ? ' up' : ''}${edge.down ? ' down' : ''}`} style={{ gap:14, paddingTop:8 }}>
             <div style={{ fontSize:'1.25rem', fontWeight:700 }}>{queue.length ? '다 봤어요' : '모아 볼 포스트잇이 없어요'}</div>
             {queue.length > 0 && <div style={{ color:'var(--text2)', fontVariantNumeric:'tabular-nums' }}>
               완료 {tally.done} · 넘긴 것 {skipped.length}</div>}
@@ -742,13 +794,15 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
                   <div key={lid} style={{ fontSize:'.9rem', padding:'8px 10px', borderRadius:8, background:'var(--surface2)', overflowWrap:'anywhere', wordBreak:'keep-all' }}>{n.body.split('\n')[0]}</div>); })}
               </div>
             )}
+          </div>
+          <div className={`zoom-foot${edge.down ? ' more' : ''}`}>
             <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
               {skipped.length > 0 && <button type="button" style={{ ...btnBase, border:'1px solid var(--border)', background:'transparent', color:'var(--text)' }}
                 onClick={() => { setQueue(skipped); setTally({ done:0, dropped:0, later:[] }); setI(0); }}>넘긴 것 다시 보기</button>}
               <button type="button" autoFocus style={{ ...btnBase, border:'none', background:'var(--accent)', color:'#fff', fontWeight:600 }} onClick={onExit}>닫기</button>
             </div>
           </div>
-        ) : !note ? (
+        </>) : !note ? (
           // 보는 중에 적은 사람이 나만 보기로 바꾸면 이 장은 더는 내려오지 않는다
           <>
             <div className="zoom-gone">적은 사람이 개인 메모로 바꿔 더는 볼 수 없어요.</div>
@@ -756,21 +810,25 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
           </>
         ) : (
           <>
-            <div className="zoom-body"><Linked text={note.body} /></div>
-            {commentsOf(note.id).length > 0 && (
-              <div className="zoom-cmts">
-                <div className="zoom-sec">댓글 {commentsOf(note.id).length}</div>
-                <Comments list={commentsOf(note.id)} memberOf={memberOf} userId={me} now={now} readOnly />
-              </div>
-            )}
-            {goneBy ? (
-              <div className="zoom-gone">
-                {goneBy.deleted_at ? `${memberOf(goneBy.deleted_by)?.name || '다른 사람'}님이 지웠어요.` : '이미 완료됐어요.'}
-                {goneBy.resolution && <div style={{ marginTop:4, color:'var(--text)' }}>결론: {goneBy.resolution}</div>}
-              </div>
-            ) : (
-              <ResolveRow big inputRef={inputRef} value={res} onChange={setRes} busy={busy} onDone={() => act('done')} />
-            )}
+            {/* 크게 보기와 같이 본문·댓글만 굴리고 결론·다음 줄은 아래에 붙여 둔다(긴 본문에 입력 줄이 겹치던 문제, 2026-12-11) */}
+            <div ref={scrollRef} className={`zoom-scroll${edge.up ? ' up' : ''}${edge.down ? ' down' : ''}`}>
+              <div className="zoom-body"><Linked text={note.body} /></div>
+              {commentsOf(note.id).length > 0 && (
+                <div className="zoom-cmts">
+                  <div className="zoom-sec">댓글 {commentsOf(note.id).length}</div>
+                  <Comments list={commentsOf(note.id)} memberOf={memberOf} userId={me} now={now} readOnly />
+                </div>
+              )}
+              {goneBy && (
+                <div className="zoom-gone">
+                  {goneBy.deleted_at ? `${memberOf(goneBy.deleted_by)?.name || '다른 사람'}님이 지웠어요.`
+                    : goneBy.closed_by && goneBy.closed_by !== me ? `${memberOf(goneBy.closed_by)?.name || '다른 사람'}님이 먼저 완료했어요.` : '이미 완료됐어요.'}
+                  {goneBy.resolution && <div style={{ marginTop:4, color:'var(--text)' }}>결론: {goneBy.resolution}</div>}
+                </div>
+              )}
+            </div>
+            <div className={`zoom-foot${edge.down ? ' more' : ''}`}>
+            {!goneBy && <ResolveRow big inputRef={inputRef} value={res} onChange={setRes} busy={busy} onDone={() => act('done')} />}
             <div className="acts">
               {i > 0 && <button type="button" className="sub back" onClick={() => setI(x => x - 1)}>‹ 이전</button>}
               <div className="sp" />
@@ -779,6 +837,7 @@ function MeetingMode({ notes, commentsOf, memberOf, me, now, onClose, onExit, me
               ) : (<>
                 <button type="button" className="sub" disabled={busy} onClick={later}>다음 ›</button>
               </>)}
+            </div>
             </div>
           </>
         )}
@@ -1007,7 +1066,8 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const board = useMemoN(() => boardOf(live), [live]);
   const queueN = useMemoN(() => meetingQueue(live).length, [live]);
   const groups = useMemoN(() => closedGroups(live), [live]);
-  const namesOf = useCallbackN(n => [memberOf(n.created_by)?.name].filter(Boolean), [teamMembers]);
+  // 찾기의 '이름': 적은 사람 + 완료한 사람(정리된 것에 완료한 사람이 보이므로 그 이름으로도 찾아진다)
+  const namesOf = useCallbackN(n => [memberOf(n.created_by)?.name, n.status !== 'open' && n.closed_by ? memberOf(n.closed_by)?.name : null].filter(Boolean), [teamMembers]);
   const closedAll = useMemoN(() => live.filter(n => n.status !== 'open'), [live]);
   const groupsF = useMemoN(() => closedGroups(filterNotes(closedAll, fClosed, { dateKey:'closed_at', now, commentsOf, namesOf })), [closedAll, fClosed, now, commentsOf, namesOf]);
   const trash = useMemoN(() => (notes || []).filter(n => n.deleted_at && inScope(n)).sort((x, y) => y.deleted_at.localeCompare(x.deleted_at)), [notes, inScope]);
@@ -1140,16 +1200,26 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
             <section key={g.date} className="closed" aria-label={dayHeading(g.date, now)}>
               <h3 className="sec">{dayHeading(g.date, now)}</h3>
               <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'0 14px' }}>
-                {items.map(n => { const a = memberOf(n.created_by); return (
+                {items.map(n => {
+                  // 왼쪽 동그라미 = 적은 사람(카드 색과 같은 기준). 아래 줄·결론 배지 = 완료한 사람(2026-12-11 사용자 요청: '○○ 적음' 대신 누가 완료했는지).
+                  //   결론은 완료할 때만 적히고(다시 붙이면 지워짐) 완료한 사람은 DB 트리거가 적으므로 결론 쓴 사람 = 완료한 사람이다.
+                  //   개인 보드는 전부 내 것이라 이름을 붙이지 않는다.
+                  const a = memberOf(n.created_by), c = !priv && n.closed_by ? memberOf(n.closed_by) : null;
+                  return (
                   <div key={n.id} className="closed-row">
-                    <Avatar m={a} size={22} />
+                    <span title={priv ? undefined : `${a?.name || '알 수 없음'} 적음`} style={{ display:'inline-flex' }}><Avatar m={a} size={22} /></span>
                     <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', gap:4 }}>
                       <div className="body" style={{ fontSize:'.95rem', color: n.status === 'dropped' ? 'var(--text2)' : 'var(--text)' }}><Linked text={n.body} /></div>
-                      {n.resolution && <div style={{ fontSize:'.92rem', padding:'6px 10px', borderRadius:8, background:'var(--surface2)', overflowWrap:'anywhere' }}>→ {n.resolution}</div>}
+                      {n.resolution && (
+                        <div className="res">
+                          {c && <span className="by" title={`${c.name} 작성`} aria-label={`${c.name} 작성`}><Avatar m={c} size={20} /></span>}
+                          <span className="res-t">{n.resolution}</span>
+                        </div>)}
                       {commentsOf(n.id).length > 0 && <ClosedComments list={commentsOf(n.id)} memberOf={memberOf} userId={userId} now={now} />}
                       <div className="meta" style={{ flexWrap:'wrap' }}>
-                        <span className="pill">{STATUS_LABEL[n.status]}</span>
-                        <span>{a?.name || '알 수 없음'} 적음 · {noteAge(n.created_at, now).label}</span>
+                        {/* '완료' 알약은 뺌 — 이 목록은 거의 다 완료라 '완료 · ○○ 완료'로 겹쳤다. 옛 '필요 없음'만 알약으로 구분 */}
+                        {n.status === 'dropped' && <span className="pill">{STATUS_LABEL.dropped}</span>}
+                        <span>{c ? <><b className="who-done">{c.name}</b> {n.status === 'dropped' ? '닫음' : '완료'}</> : n.status === 'dropped' ? '닫음' : '완료'} · <time dateTime={n.closed_at}>{kstTime(n.closed_at)}</time></span>
                       </div>
                     </div>
                     <div className="rowacts">
