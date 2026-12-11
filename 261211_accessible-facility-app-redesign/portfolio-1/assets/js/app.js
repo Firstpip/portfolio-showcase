@@ -15,6 +15,19 @@
   var navStack = [];
 
   /* ───────── 도우미 ───────── */
+  /* 사진 태그. D.CROP에 있는 사진은 틀(.pcrop) 안에서 box 구역만 보이게 배치한다.
+     ar = 그 자리 틀의 가로/세로 비율(0이면 box 비율로 틀을 만든다). wrapCls = 사진 자체가 틀인 자리의 클래스. */
+  function pic(name, attrs, wrapCls, ar) {
+    var c = D.CROP && D.CROP[name];
+    if (!c) return '<img' + (wrapCls ? ' class="' + wrapCls + '"' : '') + ' src="' + D.img(name) + '"' + (attrs || '') + '>';
+    var x0 = c.box[0] * c.w, x1 = c.box[1] * c.w, y0 = c.box[2] * c.h, y1 = c.box[3] * c.h;
+    var bw = x1 - x0, bh = y1 - y0, A = ar || bw / bh;
+    var vw = A >= bw / bh ? bw : bh * A, vh = vw / A;
+    var cx = Math.min(x1 - vw / 2, Math.max(x0 + vw / 2, c.fx * c.w)), cy = Math.min(y1 - vh / 2, Math.max(y0 + vh / 2, c.fy * c.h));
+    var r = function (n) { return Math.round(n * 100) / 100; };
+    var st = 'max-width:none;max-height:none;object-fit:fill;width:' + r(c.w / vw * 100) + '%;height:' + r(c.h / vh * 100) + '%;left:' + r(-(cx - vw / 2) / vw * 100) + '%;top:' + r(-(cy - vh / 2) / vh * 100) + '%';
+    return '<span class="pcrop' + (wrapCls ? ' ' + wrapCls : '') + '"' + (ar ? '' : ' style="aspect-ratio:' + r(bw) + ' / ' + r(bh) + '"') + '><img src="' + D.img(name) + '"' + (attrs || '') + ' style="' + st + '"></span>';
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function $(sel, el) { return (el || document).querySelector(sel); }
   function $$(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
@@ -212,7 +225,7 @@
   function placeRow(p, extra) {
     var bizTxt = p.biz ? ' · 업소 ' + p.biz + '곳' : '';
     return '<a class="place-row" href="#/place/' + p.id + '" data-place-row="' + p.id + '">' +
-      '<span class="thumb"><img src="' + D.img(p.photos[0].img) + '" alt="" loading="lazy"></span>' +
+      '<span class="thumb">' + pic(p.photos[0].img, ' alt="" loading="lazy"', '', 1) + '</span>' +
       '<span class="pr-body"><span class="pr-top"><span class="pr-name">' + esc(p.name) + '</span>' + lvInline(p.level).replace('class="lv ', 'class="lv t-small ') + '</span>' +
       '<span class="pr-meta">' + esc(p.typeName) + ' · ' + distText(p.dist) + bizTxt + '</span>' +
       '<span class="picto-row">' + corePictos(p) + '</span></span>' + (extra || '') + '</a>';
@@ -382,7 +395,7 @@
     }).join('');
     return '<section class="listsheet pv-a" data-preview aria-label="' + esc(p.name) + ' 미리보기">' +
       '<div class="sheet-handle" style="min-height:22px;padding-top:8px" aria-hidden="true"><span class="grip" style="margin-bottom:0"></span></div>' + close +
-      '<div class="pv-body"><div class="pv-top"><span class="thumb"><img src="' + D.img(p.photos[0].img) + '" alt=""></span><div style="min-width:0"><h2 class="pv-name">' + esc(p.name) + '</h2>' +
+      '<div class="pv-body"><div class="pv-top"><span class="thumb">' + pic(p.photos[0].img, ' alt=""', '', 1) + '</span><div style="min-width:0"><h2 class="pv-name">' + esc(p.name) + '</h2>' +
       '<p class="t-small sub" style="margin-top:2px">' + esc(p.typeName) + ' · ' + distText(p.dist) + '</p><div style="margin-top:8px">' + lvTag(p.level) + '</div></div></div>' + biz +
       '<h3 class="pv-sec">동별 편의시설</h3><ul>' + wings + '</ul>' + actions + '</div></section>';
   }
@@ -548,7 +561,7 @@
       '<span class="fac-txt"><span class="fac-name' + (st === 'na' ? ' is-na' : '') + '">' + D.FAC[k].name + '</span><span class="fac-meas">' + esc(d.measure) + '</span></span>' +
       '<span class="st st-' + st + '">' + statusMark(st) + '<span data-status-label>' + D.STATUS[st] + '</span></span>' + icon('chevronDown', 18, 'chev') + '</button>' +
       '<div class="fac-panel" id="' + id + '" hidden><dl><dt>조사 결과</dt><dd>' + esc(d.measure) + '</dd><dt>기준</dt><dd>' + esc(d.rule) + '</dd>' + (d.note ? '<dt>메모</dt><dd>' + esc(d.note) + '</dd>' : '') + '<dt>조사일</dt><dd class="tnum">' + surveyedOf(p) + '</dd></dl>' +
-      (d.photo ? '<button type="button" class="ph" data-view-photo="' + d.photo + '" aria-label="' + D.FAC[k].name + ' 사진 크게 보기"><img src="' + D.img(d.photo) + '" alt=""></button>' : '') + '</div></li>';
+      (d.photo ? '<button type="button" class="ph" data-view-photo="' + d.photo + '" aria-label="' + D.FAC[k].name + ' 사진 크게 보기">' + pic(d.photo, ' alt=""', '', 1) + '</button>' : '') + '</div></li>';
   }
   function bindFacToggles(scope, p) {
     $$('[data-survey-toggle]', scope).forEach(function (b) {
@@ -566,13 +579,13 @@
     var ph = null; (p.photos || []).forEach(function (x) { if (x.img === name) ph = x; });
     var cap = caption || (ph ? ph.alt : p.name);
     openLayer('<div class="viewer" role="dialog" aria-modal="true" aria-label="사진 크게 보기"><div class="v-top"><span class="t-small">' + esc(p.name) + '</span><button type="button" class="icon-btn" data-close aria-label="닫기"><span class="disc">' + icon('close', 18) + '</span></button></div>' +
-      '<div class="v-img"><img src="' + D.img(name) + '" alt="' + esc(cap) + '"></div><p class="v-cap">' + esc(cap) + ' · 조사일 ' + surveyedOf(p) + '</p></div>', { noScrim: true });
+      '<div class="v-img">' + pic(name, ' alt="' + esc(cap) + '"', 'v-crop', 0) + '</div><p class="v-cap">' + esc(cap) + ' · 조사일 ' + surveyedOf(p) + '</p></div>', { noScrim: true });
   }
   function viewDetail(p) {
     var saved = S.saved.indexOf(p.id) >= 0;
     var nPh = p.photos.length;
     var hero = '<div class="hero" data-hero aria-roledescription="사진 넘기기" aria-label="' + esc(p.name) + ' 사진">' +
-      '<div class="hero-track" data-track>' + p.photos.map(function (ph, i) { return '<img src="' + D.img(ph.img) + '" alt="' + esc(ph.alt) + '"' + (i ? ' aria-hidden="true"' : '') + '>'; }).join('') + '</div>' +
+      '<div class="hero-track" data-track>' + p.photos.map(function (ph, i) { return pic(ph.img, ' alt="' + esc(ph.alt) + '"' + (i ? ' aria-hidden="true"' : ''), '', 390 / 371); }).join('') + '</div>' +
       '<button type="button" class="icon-btn hero-nav prev" data-photo-prev aria-label="이전 사진" disabled><span class="disc">' + icon('chevronLeft', 16) + '</span></button>' +
       '<button type="button" class="icon-btn hero-nav next" data-photo-next aria-label="다음 사진"' + (nPh < 2 ? ' disabled' : '') + '><span class="disc">' + icon('chevronRight', 16) + '</span></button>' +
       '<button type="button" class="counter-btn" data-open-tour aria-label="공간별 사진 모두 보기"><span class="counter tnum" data-photo-counter>1 / ' + nPh + '</span></button></div>';
@@ -673,7 +686,7 @@
   }
   function openShare(p) {
     var L = openLayer(sheet('공유', '<div class="sheet-sec" style="padding-top:8px">' +
-      '<div style="display:flex;gap:14px;align-items:center;padding:8px 0 16px"><span class="thumb"><img src="' + D.img(p.photos[0].img) + '" alt=""></span><span><span class="t-body-strong" style="display:block">' + esc(p.name) + '</span><span class="t-small sub">' + esc(p.addr) + '</span></span></div>' +
+      '<div style="display:flex;gap:14px;align-items:center;padding:8px 0 16px"><span class="thumb">' + pic(p.photos[0].img, ' alt=""', '', 1) + '</span><span><span class="t-body-strong" style="display:block">' + esc(p.name) + '</span><span class="t-small sub">' + esc(p.addr) + '</span></span></div>' +
       '<button type="button" class="app-row" data-sh="링크를 복사했어요"><span class="app-ic">' + icon('share', 22) + '</span><span class="t-body-strong">링크 복사</span></button>' +
       '<button type="button" class="app-row" data-sh="문자 보내기 화면을 열었어요"><span class="app-ic">' + icon('mail', 22) + '</span><span class="t-body-strong">문자로 보내기</span></button></div>'));
     $$('[data-sh]', L).forEach(function (b) { b.onclick = function () { closeLayer(); toast(b.getAttribute('data-sh')); }; });
@@ -708,14 +721,14 @@
   /* ───────── 사진 투어 ───────── */
   function viewTour(p) {
     var tiles = p.tour.map(function (t, i) {
-      return '<button type="button" class="space-tile" data-space-tile="' + i + '" aria-label="' + D.SPACE[t.space] + '(으)로 스크롤 내리기"><span class="stimg"><img src="' + D.img(t.big) + '" alt=""></span>' +
+      return '<button type="button" class="space-tile" data-space-tile="' + i + '" aria-label="' + D.SPACE[t.space] + '(으)로 스크롤 내리기"><span class="stimg">' + pic(t.big, ' alt=""', '', 1) + '</span>' +
         '<span class="stn">' + (t.status ? statusMark(t.status, 14) : '') + D.SPACE[t.space] + '</span></button>';
     }).join('');
     var secs = p.tour.map(function (t, i) {
       return '<section class="tour-sec" id="tour-' + i + '"><h2 class="t-section">' + D.SPACE[t.space] + '</h2>' +
         (t.status ? '<p class="tour-st">' + stLabel(t.status) + '</p>' : '<p class="tour-st t-small sub">' + esc(p.addr) + '</p>') +
-        '<img class="tour-big" src="' + D.img(t.big) + '" alt="' + esc(t.alt[0]) + '" loading="lazy">' +
-        (t.small.length ? '<div class="tour-small">' + t.small.map(function (s, k) { return '<img src="' + D.img(s) + '" alt="' + esc(t.alt[k + 1] || '') + '" loading="lazy">'; }).join('') + '</div>' : '') +
+        pic(t.big, ' alt="' + esc(t.alt[0]) + '" loading="lazy"', 'tour-big', 390 / 260) +
+        (t.small.length ? '<div class="tour-small">' + t.small.map(function (s, k) { return pic(s, ' alt="' + esc(t.alt[k + 1] || '') + '" loading="lazy"', '', 4 / 3); }).join('') + '</div>' : '') +
         (t.status ? '<p class="tour-sum">' + esc(t.summary) + '</p>' : '') + '</section>';
     }).join('<div class="divider" style="margin-top:24px"></div>');
     var html = '<div class="page" data-photo-tour>' +

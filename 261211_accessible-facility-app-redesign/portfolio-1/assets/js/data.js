@@ -3,11 +3,17 @@
   'use strict';
 
   /* 이미지 경로는 여기 한곳에서만 정한다.
-     지금은 글자 없는 SVG 장면 일러스트(이미지 생성 한도 초과로 대체). gen_images.js로 webp를 만든 뒤
-     IMG_EXT를 'webp'로 바꾸면 모든 화면이 같은 파일명의 webp를 쓴다. */
-  var IMG_EXT = 'svg';
+     gen_images.js(assets-plan.md)로 만든 webp 사진을 쓴다. */
+  var IMG_EXT = 'webp';
   var IMG_DIR = 'assets/img/';
   function img(name) { return IMG_DIR + name + '.' + IMG_EXT; }
+  /* 표시할 때만 잘라 보여 줄 사진(파일은 그대로). w·h = 원본 픽셀, box = 보여도 되는 구역(비율 0~1: x0,x1,y0,y1),
+     fx·fy = 가운데로 둘 지점. 승강기 두 장은 바깥 거리 배경이 보이지 않도록 안쪽만 보이게 한다. */
+  var CROP = {
+    'b01-elevator': { w: 1280, h: 1024, box: [0.335, 0.665, 0.15, 0.90], fx: 0.5, fy: 0.56 },
+    'b01-elevator-panel': { w: 1024, h: 768, box: [0.335, 0.68, 0, 1], fx: 0.505, fy: 0.5 },
+    'b01-grabbar': { w: 1024, h: 768, box: [0, 0.55, 0, 1], fx: 0.36, fy: 0.42 }
+  };
 
   /* 편의시설 종류(픽토그램 키 = icons.js 이름) */
   var FAC = {
@@ -40,14 +46,14 @@
       id: 'b01', name: '나래구 통합민원센터', type: 'public', typeName: '공공기관', addr: '나래구 중앙로 120', dist: 350,
       level: 'some', x: 450, y: 410, biz: 0, surveyed: '2026.11.20',
       hours: '평일 09:00~18:00 · 토·일·공휴일 휴무', phone: '031-555-0120',
-      desc: '본관 1층에 민원 창구와 낮은 안내데스크가 있고, 주출입구는 경사로와 자동문으로 들어갑니다. 별관 2~4층 상담실은 별관 승강기를 이용해야 하며, 승강기 안이 좁아 대형 전동휠체어는 본관 연결 통로(2층)를 이용하는 편이 낫습니다. 주차장 정문 쪽에 장애인 전용 주차구역 2면이 있습니다.',
+      desc: '본관 1층에 민원 창구와 로비 안내데스크가 있습니다. 안내데스크는 높은 카운터(약 1.0m)라 휠체어 이용자는 민원 창구를 이용하면 됩니다. 주출입구는 경사로와 자동문으로 들어갑니다. 별관 2~4층 상담실은 별관 승강기를 이용해야 하며, 승강기 안이 좁아 대형 전동휠체어는 본관 연결 통로(2층)를 이용하는 편이 낫습니다. 주차장 정문 쪽에 장애인 전용 주차구역 2면이 있습니다.',
       status: { path: 'fit', step: 'fit', door: 'fit', elevator: 'unfit', toilet: 'fit', parking: 'fit', braille: 'unfit', seat: 'na', guide: 'fit', entrance: 'fit' },
       detail: {
         path: { measure: '유효폭 1.8m · 기울기 1/18', rule: '유효폭 1.2m 이상, 기울기 1/12 이하', note: '정문 보도에서 경사로까지 단차 없이 이어짐', photo: 'b01-ramp' },
         step: { measure: '높이차 없음(경사로 설치)', rule: '높이차 2cm 이하 또는 경사로', note: '계단 옆 경사로 길이 9m, 양쪽 손잡이', photo: 'b01-ramp' },
         door: { measure: '유효폭 90cm · 자동문', rule: '유효폭 80cm 이상', note: '문턱 없음, 열림 버튼 높이 0.9m', photo: 'b01-door' },
         elevator: { measure: '별관 승강기 내부 깊이 1.2m', rule: '내부 깊이 1.35m 이상', note: '본관 승강기(깊이 1.4m)는 적합. 별관만 기준 미달', photo: 'b01-elevator' },
-        toilet: { measure: '본관 1층 남녀 구분 · 손잡이 양쪽', rule: '대변기 양옆 손잡이, 회전 공간 1.4m', note: '비상 호출 장치 작동 확인', photo: 'b01-restroom' },
+        toilet: { measure: '본관 1층 남녀 구분 · 손잡이 양쪽', rule: '대변기 양옆 손잡이, 회전 공간 1.4m', note: '비상 호출 장치 작동 확인', photo: 'b01-grabbar' },
         parking: { measure: '2면 · 폭 3.3m', rule: '1면 이상, 폭 3.3m 이상', note: '주출입구까지 20m, 높이차 없음', photo: 'b01-parking' },
         braille: { measure: '정문~안내데스크 일부 끊김(약 4m)', rule: '출입구에서 안내데스크까지 연속 설치', note: '로비 바닥 공사 구간에서 끊김', photo: 'b01-door' },
         seat: { measure: '해당 시설 없음', rule: '관람석·열람석이 있는 시설만 해당', note: '', photo: null }
@@ -61,15 +67,15 @@
         { img: 'b01-ramp', alt: '주출입구 경사로와 양쪽 손잡이', space: 'entrance' },
         { img: 'b01-door', alt: '문턱 없는 주출입구 자동문', space: 'entrance' },
         { img: 'b01-elevator', alt: '본관 승강기 내부', space: 'elevator' },
-        { img: 'b01-restroom', alt: '본관 1층 장애인 화장실', space: 'toilet' },
+        { img: 'b01-grabbar', alt: '본관 1층 장애인 화장실 대변기 왼쪽 벽 고정 손잡이(양쪽 중 한쪽)', space: 'toilet' },
         { img: 'b01-parking', alt: '장애인 전용 주차구역 2면', space: 'parking' }
       ],
       tour: [
         { space: 'entrance', status: 'fit', big: 'b01-ramp', small: ['b01-door'], summary: '경사로 유효폭 1.8m · 출입문 유효폭 90cm — 적합', alt: ['주출입구 경사로', '주출입구 자동문'] },
         { space: 'elevator', status: 'unfit', big: 'b01-elevator', small: ['b01-elevator-panel'], summary: '별관 승강기 내부 깊이 1.2m · 기준 1.35m 이상 — 부적합', alt: ['본관 승강기', '승강기 호출 버튼과 점자'] },
-        { space: 'toilet', status: 'fit', big: 'b01-restroom', small: ['b01-grabbar'], summary: '대변기 양옆 손잡이 · 회전 공간 1.5m — 적합', alt: ['장애인 화장실 내부', '접이식 손잡이'] },
+        { space: 'toilet', status: 'fit', big: 'b01-grabbar', small: [], summary: '대변기 양옆 손잡이 · 회전 공간 1.5m — 적합', alt: ['대변기 왼쪽 벽 고정 손잡이(양쪽 중 한쪽)'] },
         { space: 'parking', status: 'fit', big: 'b01-parking', small: [], summary: '전용 주차구역 2면 · 폭 3.3m — 적합', alt: ['장애인 전용 주차구역'] },
-        { space: 'desk', status: 'fit', big: 'b01-desk', small: [], summary: '낮은 안내데스크 높이 0.75m · 무릎 공간 있음 — 적합', alt: ['낮은 안내데스크'] }
+        { space: 'desk', status: 'unfit', big: 'b01-desk', small: [], summary: '로비 안내데스크 높이 약 1.0m · 낮춘 구간·무릎 공간 없음 — 부적합', alt: ['로비 안내데스크(높이 한 가지)'] }
       ],
       nearby: [
         { icon: 'bus', text: '저상버스 정류장 「통합민원센터」', dist: '80m' },
@@ -255,7 +261,7 @@
   }
 
   root.APPDATA = {
-    img: img, IMG_EXT: IMG_EXT,
+    img: img, IMG_EXT: IMG_EXT, CROP: CROP,
     FAC: FAC, FAC_ORDER: FAC_ORDER, HIGHLIGHT: HIGHLIGHT, SPACE: SPACE, STATUS: STATUS, LEVEL: LEVEL, LEVEL_SHORT: LEVEL_SHORT,
     PLACES: PLACES, SURVEY_ITEMS: SURVEY_ITEMS, SURVEY_SPACES: SURVEY_SPACES, SURVEYS: SURVEYS, SAMPLE_PHOTOS: SAMPLE_PHOTOS,
     initialState: initialState,
