@@ -1,5 +1,6 @@
 // 포스트잇 알림 판단 시험 — deno test supabase/functions/calendar-push/notes.test.ts
-import { buildNoteAlerts, MEETING_IDLE_MS, MEETING_MAX_IDLE_MS, MEETING_REJOIN_MS, MEETING_STALE_MS, noteAlertItems, type NInput } from "./notes.ts";
+import { mentionedNames as uiMentioned } from "../../../dashboard/src/notes.mjs";
+import { buildNoteAlerts, mentionedNames, MEETING_IDLE_MS, MEETING_MAX_IDLE_MS, MEETING_REJOIN_MS, MEETING_STALE_MS, noteAlertItems, type NInput } from "./notes.ts";
 
 const eq = (a: unknown, b: unknown, msg: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}\n  실제: ${JSON.stringify(a)}\n  기대: ${JSON.stringify(b)}`); };
 const NOW = Date.parse("2026-12-11T05:00:00Z");
@@ -123,4 +124,55 @@ Deno.test("나뉘어 나가면 두 번째는 '더 완료', 알림마다 tag 가 
   const tags = buildNoteAlerts(run({ notes: n2 }), members).map((a) => a.tag);
   eq(new Set(tags).size, 2, "tag 서로 다름");
   eq(keys({ notes: n2, since: NOW - 5.5 * 60_000 }), ["m1:done"], "켠 시각(5.5분 전) 전의 완료는 빼고");
+});
+
+Deno.test("언급: 이름 찾기 규칙이 화면(notes.mjs)과 같음", () => {
+  const names = ["김가람", "이나래", "김가람솔"];
+  for (const txt of ["@김가람님 확인", "(@이나래) a@김가람 @김가람솔", "kim@이나래.com", "@없는사람 @", "줄\n@이나래,@김가람"])
+    eq(mentionedNames(txt, names), uiMentioned(txt, names), txt);
+});
+
+Deno.test("언급: 본문에 @이름 → 그 사람에게(본인·개인·지운 것·켠 시각 전·막 쓴 것은 아님)", () => {
+  const mk = (id: string, body: string, o: Record<string, unknown> = {}) => note(id, "u1", { body, created_at: ago(5), shared_at: ago(5), updated_at: ago(5), ...o });
+  eq(keys({ notes: [
+    mk("a", "@이나래 @박다온 확인 부탁"),
+    mk("b", "@김가람 내가 나를"),                                   // 본인
+    mk("p", "@이나래", { visibility: "private", shared_at: null }),  // 개인
+    mk("x", "@이나래", { deleted_at: ago(2), deleted_by: "u1" }),    // 지움
+    mk("j", "@이나래", { created_at: ago(0.5), shared_at: ago(0.5), updated_at: ago(0.5) }),  // 막 씀
+    mk("e", "kim@이나래.com"),                                       // 메일 주소
+  ] }), ["m2:mention", "m3:mention"], "a 의 두 사람만");
+  eq(keys({ notes: [mk("a", "@이나래")], mentionSince: NOW - 3 * 60_000 }), [], "언급 알림 켜기 전 글은 아님");
+});
+
+Deno.test("언급: 고쳐서 생긴 언급(붙어 있는 것만), 오래된 글 공유 시각 기준", () => {
+  const old = { created_at: ago(60 * 24 * 10), shared_at: ago(60 * 24 * 10) };
+  eq(keys({ notes: [note("a", "u1", { body: "@이나래 보세요", ...old, updated_at: ago(3) })] }), ["m2:mention"], "고침");
+  eq(keys({ notes: [note("a", "u1", { body: "@이나래 보세요", ...old, updated_at: ago(3), status: "done", closed_at: ago(3), closed_by: "u1" })] }), [], "오래된 글을 완료만 한 것은 아님");
+  eq(keys({ notes: [note("a", "u1", { body: "@이나래 보세요", created_at: ago(60 * 24 * 10), shared_at: ago(3), updated_at: ago(3) })] }), ["m2:mention"], "개인 → 공유");
+  const it = run({ notes: [note("a", "u1", { body: "@이나래 보세요", ...old, updated_at: ago(3) })] });
+  eq(it[0].key, "nt:a:m2", "키는 포스트잇·사람마다 하나(다시 고쳐도 한 번)");
+});
+
+Deno.test("언급: 댓글의 @이름 → 그 사람에게, 적은 사람은 댓글 알림만", () => {
+  const n = note("a", "u1");
+  const items = run({ notes: [n], comments: [
+    { id: "c1", note_id: "a", body: "@박다온 @김가람 어때요", created_by: "u2", created_at: ago(3), deleted_at: null },
+    { id: "c2", note_id: "a", body: "@이나래 나 말고", created_by: "u2", created_at: ago(3), deleted_at: null },
+  ] });
+  eq(items.map((x) => `${x.member}:${x.kind}`).sort(), ["m1:comment", "m1:comment", "m3:cmention"], "적은 사람 m1 은 댓글 2건, m3 은 언급");
+  const al = buildNoteAlerts(items, members);
+  const m3 = al.find((a) => a.member === "m3")!;
+  eq([m3.title, m3.body, m3.url], ["📣 이나래님이 댓글에서 나를 언급", "@박다온 @김가람 어때요\n“a 본문 첫 줄”", "./?cal=1#notes?n=a"], "문구");
+  eq(al.find((a) => a.member === "m1")!.title, "💬 내 포스트잇에 댓글 2개", "적은 사람 문구 그대로");
+});
+
+Deno.test("언급: 본문 + 댓글 언급이 같은 포스트잇이면 한 건, 많으면 '포스트잇 소식'", () => {
+  const n = note("a", "u1", { body: "@이나래 일정 확인", created_at: ago(5), shared_at: ago(5), updated_at: ago(5) });
+  const items = run({ notes: [n], comments: [{ id: "c1", note_id: "a", body: "@이나래 내일까지", created_by: "u3", created_at: ago(3), deleted_at: null }] });
+  const al = buildNoteAlerts(items, members);
+  eq(al.filter((a) => a.member === "m2").map((a) => [a.member, a.title, a.body, a.items.length]), [["m2", "📣 김가람님이 포스트잇에서 나를 언급", "@이나래 일정 확인\n💬 박다온: @이나래 내일까지", 2]], "언급받은 사람에겐 한 건(적은 사람 m1 은 댓글 알림 따로)");
+  const many = ["a", "b", "c", "d"].map((id) => note(id, "u1", { body: `${id} @이나래`, created_at: ago(5), shared_at: ago(5), updated_at: ago(5) }));
+  const al2 = buildNoteAlerts(run({ notes: many }), members);
+  eq([al2.length, al2[0].title], [1, "📌 포스트잇 소식 4건"], "합침");
 });

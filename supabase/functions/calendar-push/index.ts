@@ -126,19 +126,22 @@ async function planNotesAlerts(members: { id: string; name: string; user_id: str
     // 이 기능을 켠 시각 — 처음 실행 때(밤이어도) 지금으로 잡아, 그 전 일(지난 사흘 치)은 알리지 않는다
     let on = (await getState<{ at: number }>("notes_since"))?.at;
     if (on == null) { on = now; await setState("notes_since", { at: on }); }
+    // 언급 알림(2026-12-17)을 켠 시각 — 그 전에 적힌 '@이름'은 알리지 않는다
+    let mOn = (await getState<{ at: number }>("notes_mention_since"))?.at;
+    if (mOn == null) { mOn = now; await setState("notes_mention_since", { at: mOn }); }
     const m = kstMin(now);
     if (m >= 22 * 60 || m < 7 * 60 + 30) return { alerts: [], items: 0 };
     const since = new Date(now - NOTES_LOOKBACK_MS).toISOString();
-    const cols = "id,body,created_by,visibility,status,resolution,closed_at,closed_by,deleted_at,deleted_by,meeting_id";
+    const cols = "id,body,created_by,created_at,shared_at,updated_at,visibility,status,resolution,closed_at,closed_by,deleted_at,deleted_by,meeting_id";
     const [notes, comments, meetings] = await Promise.all([
-      must<any[]>(sb.from("team_notes").select(cols).or(`closed_at.gte.${since},deleted_at.gte.${since}`)),
+      must<any[]>(sb.from("team_notes").select(cols).or(`closed_at.gte.${since},deleted_at.gte.${since},updated_at.gte.${since}`)),
       must<any[]>(sb.from("team_note_comments").select("id,note_id,body,created_by,created_at,deleted_at").gte("created_at", since)),
       must<any[]>(sb.from("team_note_meetings").select("id,started_by,started_at,ended_at,alive_at").gte("started_at", new Date(now - NOTES_LOOKBACK_MS - 864e5).toISOString())),
     ]);
     const have = new Set(notes.map((n) => n.id));
     const missing = [...new Set(comments.map((c) => c.note_id).filter((id) => !have.has(id)))];
     if (missing.length) notes.push(...await must<any[]>(sb.from("team_notes").select(cols).in("id", missing)));
-    const items = noteAlertItems({ members, notes, comments, meetings, since: on }, now);
+    const items = noteAlertItems({ members, notes, comments, meetings, since: on, mentionSince: mOn }, now);
     if (!items.length) return { alerts: [], items: 0 };
     // 키를 먼저 잡는다 — 잡힌(처음인) 항목만 이번에 보낸다(동시 실행·재실행에도 한 번)
     const got = await must<{ key: string }[]>(sb.from("push_sent").upsert(items.map((x) => ({ key: x.key })), { onConflict: "key", ignoreDuplicates: true }).select("key"));

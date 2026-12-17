@@ -8,8 +8,8 @@
 //   가리는 일은 DB(RLS·감사 로그 정책, migrations/20261211120000_team_notes_private.sql)가 한다 — 화면은 표시만.
 // DB: supabase/migrations/20261210120000_team_notes.sql (본문·고정·삭제는 적은 사람만 — 트리거가 막는다)
 // 판단 코드: ./notes.mjs (notes.test.mjs 가 시험)
-import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, kstTime, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
-const { useState: useStateN, useEffect: useEffectN, useLayoutEffect: useLayoutEffectN, useRef: useRefN, useMemo: useMemoN, useCallback: useCallbackN } = React;
+import { MAX_BODY, MAX_RESOLUTION, MAX_COMMENT, STATUS_LABEL, boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, kstTime, commentsByNote, hasNewComment, PERIODS, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate, mentionQuery, mentionCandidates, insertMention, splitRich } from './notes.mjs';
+const { useContext: useContextN, useState: useStateN, useEffect: useEffectN, useLayoutEffect: useLayoutEffectN, useRef: useRefN, useMemo: useMemoN, useCallback: useCallbackN } = React;
 
 const T = 'team_notes';
 const TC = 'team_note_comments';
@@ -22,6 +22,13 @@ const isComposingKey = e => e.nativeEvent?.isComposing || e.keyCode === 229;   /
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const NOTES_CSS = `
+/* 언급(@이름, 2026-12-17): 본문 속 강조 + 입력 중 고르는 창(body 로 띄움 — 크게 보기 창 안 굴리는 칸에 잘리지 않게) */
+.ment{color:var(--accent2);font-weight:600}
+.ment.me{background:color-mix(in srgb,var(--accent) 16%,transparent);border-radius:4px;padding:0 2px}
+.fpn-ment{position:fixed;z-index:1000;min-width:170px;max-width:260px;max-height:220px;overflow-y:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 30px var(--shadow);padding:5px}
+.fpn-ment button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:.5rem .6rem;border:none;background:transparent;color:inherit;font:inherit;font-size:.9rem;border-radius:6px;cursor:pointer}
+.fpn-ment button[aria-selected=true]{background:var(--surface2)}
+@media (pointer:coarse){.fpn-ment button{min-height:40px;font-size:.95rem}}
 .fpn{color:var(--text)}
 .fpn button{font-family:inherit}
 .fpn .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}
@@ -310,10 +317,87 @@ function Avatar({ m, size = 20 }) {
     alignItems:'center', justifyContent:'center', fontSize:size*0.5, fontWeight:700, flexShrink:0 }}>{(m?.name || '?').charAt(0)}</span>);
 }
 
+// 언급에 쓰는 팀원: names = 본문에서 강조할 이름(전원), pick = @ 로 고를 사람(재직·계정 있는 사람, 나 빼고), myName = 내 이름(나를 언급하면 더 눈에 띄게)
+const MentionCtx = React.createContext({ names: [], pick: [], myName: null });
+
 function Linked({ text }) {
-  return splitLinks(text).map((p, i) => p.t === 'link'
+  const { names, myName } = useContextN(MentionCtx);
+  return splitRich(text, names).map((p, i) => p.t === 'link'
     ? <a key={i} href={p.v} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>{p.v}</a>
+    : p.t === 'mention' ? <span key={i} className={`ment${p.name === myName ? ' me' : ''}`}>{p.v}</span>
     : <React.Fragment key={i}>{p.v}</React.Fragment>);
+}
+
+// ───────── 언급 고르기(@ 입력, 2026-12-17) ─────────
+// 입력칸에서 '@'(앞이 띄어쓰기·줄 시작)를 치면 팀원 목록이 뜬다 → 고르면 '@이름 '으로 바뀐다. 이름을 이어 치면 좁혀진다.
+//   ↑↓ 고르기 · Enter/Tab 넣기 · Esc 닫기(입력칸·창은 그대로). 한글 조합 중 Enter 는 글자 확정이라 건드리지 않는다.
+//   목록은 입력칸 아래(자리가 없으면 위)에 body 로 띄운다. 개인 보드에선 끈다(남이 못 보는 글이라 알릴 사람이 없다).
+// 쓰는 쪽: const m = useMention(value, setValue, ref, enabled) → 입력칸에 {...m.bind}, onKeyDown 맨 앞에서 if (m.key(e)) return; 그리고 {m.popup}
+function useMention(value, setValue, ref, enabled = true) {
+  const { pick } = useContextN(MentionCtx);
+  const [st, setSt0] = useStateN(null);              // { start, q, idx, rect }
+  // 키를 빨리 눌러도(↓ 다음 곧바로 Enter) 다시 그리기 전의 값으로 고르지 않게 지금 값을 ref 에도 둔다
+  const stRef = useRefN(null), caretRef = useRefN(null);
+  const setSt = v => { const n = typeof v === 'function' ? v(stRef.current) : v; stRef.current = n; setSt0(n); };
+  const sync = useCallbackN(() => {
+    const el = ref.current;
+    if (!enabled || !el || document.activeElement !== el) { setSt(null); return; }
+    const q = mentionQuery(el.value, el.selectionStart);
+    const list = q ? mentionCandidates(pick, q.q) : [];
+    if (!list.length) { setSt(null); return; }
+    const r = el.getBoundingClientRect();
+    setSt(s => ({ ...q, idx: s && s.start === q.start ? Math.min(s.idx, list.length - 1) : 0, rect: { left:r.left, top:r.top, bottom:r.bottom } }));
+  }, [enabled, pick, ref]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 고른 뒤 커서를 넣은 이름 뒤로 — 그리기 직후(다음 글자를 치기 전)에
+  useLayoutEffectN(() => {
+    const el = ref.current, c = caretRef.current;
+    if (el && c != null && el.value.length >= c) { caretRef.current = null; if (document.activeElement !== el) el.focus({ preventScroll:true }); try { el.setSelectionRange(c, c); } catch {} }
+    sync();
+  }, [value, sync]);
+  // 떠 있는 동안 입력칸 자리를 매 프레임 재서 따라간다 — 굴리기·창 크기뿐 아니라 폰 자판 짐작(kb-guess)이 창을 CSS 로 올리는 것도 이벤트가 없다
+  useEffectN(() => {
+    if (!st) return;
+    let raf = 0;
+    const loop = () => {
+      const el = ref.current, cur = stRef.current;
+      if (el && cur) { const r = el.getBoundingClientRect(), o = cur.rect;
+        if (Math.abs(r.left - o.left) > 0.5 || Math.abs(r.top - o.top) > 0.5 || Math.abs(r.bottom - o.bottom) > 0.5) setSt({ ...cur, rect:{ left:r.left, top:r.top, bottom:r.bottom } }); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [!!st]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const list = st ? mentionCandidates(pick, st.q) : [];
+  const choose = m => {
+    const el = ref.current, cur = stRef.current; if (!el || !cur) return;
+    const r = insertMention(el.value, cur.start, el.selectionStart, m.name);
+    caretRef.current = r.caret; setSt(null); setValue(r.text);
+  };
+  const key = e => {
+    const cur = stRef.current;
+    const ls = cur ? mentionCandidates(pick, cur.q) : [];
+    if (!cur || !ls.length || isComposingKey(e)) return false;
+    const k = e.key;
+    if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); setSt(s => ({ ...s, idx:(s.idx + (k === 'ArrowDown' ? 1 : ls.length - 1)) % ls.length })); return true; }
+    if (k === 'Enter' || k === 'Tab') { e.preventDefault(); choose(ls[cur.idx] || ls[0]); return true; }
+    if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); setSt(null); return true; }
+    return false;
+  };
+  const bind = { onClick: sync, onKeyUp: e => { if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) sync(); }, onBlur: () => setTimeout(() => { if (document.activeElement !== ref.current) setSt(null); }, 250) };
+  let popup = null;
+  if (st && list.length) {
+    const H = Math.min(220, list.length * 44 + 12), vh = window.visualViewport?.height || innerHeight;
+    const down = st.rect.bottom + 4 + H <= vh || st.rect.top < H + 8;
+    const style = { left:Math.max(8, Math.min(st.rect.left, innerWidth - 268)), ...(down ? { top:st.rect.bottom + 4 } : { top:Math.max(8, st.rect.top - 4 - H) }) };
+    popup = ReactDOM.createPortal(
+      <div className="fpn-ment" role="listbox" aria-label="언급할 팀원" style={style}>
+        {list.map((m, i) => (
+          <button key={m.user_id || m.id} type="button" role="option" aria-selected={i === st.idx}
+            onMouseDown={e => e.preventDefault()} onClick={() => choose(m)}>
+            <Avatar m={m} size={22} />{m.name}</button>))}
+      </div>, document.body);
+  }
+  return { key, bind, popup, open: !!popup };
 }
 
 // 글 길이에 맞춰 늘어나는 입력칸
@@ -344,6 +428,7 @@ function Composer({ onSubmit, priv }) {
   const [text, setText] = useStateN(() => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } });
   const [busy, setBusy] = useStateN(false);
   const ref = useAutoGrow(text, 240);
+  const ment = useMention(text, setText, ref, !priv);
   // 적다가 앱을 닫거나 저장이 실패해도 글은 남는다
   useEffectN(() => { try { text ? localStorage.setItem(KEY, text) : localStorage.removeItem(KEY); } catch {} }, [text]);
   const body = cleanBody(text), over = text.length > MAX_BODY;
@@ -359,16 +444,18 @@ function Composer({ onSubmit, priv }) {
       style={{ display:'flex', gap:8, alignItems:'flex-end', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:14, padding:10 }}>
       <div style={{ flex:1, minWidth:0 }}>
         <textarea ref={ref} className="field" rows={1} value={text} aria-label="포스트잇 내용"
-          placeholder={priv ? '나만 보는 메모 적어두기' : '생각난 거 한 줄 적어두기'} enterKeyHint={coarse() ? 'enter' : 'send'}
+          placeholder={priv ? '나만 보는 메모 적어두기' : '생각난 거 한 줄 적어두기 · @이름 언급'} enterKeyHint={coarse() ? 'enter' : 'send'}
           style={{ border:'none', background:'transparent', padding:'.45rem .4rem' }}
-          onChange={e => setText(e.target.value)}
+          onChange={e => setText(e.target.value)} {...ment.bind}
           onKeyDown={e => {
+            if (ment.key(e)) return;
             if (e.key !== 'Enter' || isComposingKey(e)) return;
             // PC: Enter 붙이기 · Shift+Enter 줄바꿈 / 폰: Enter 줄바꿈 · 버튼으로 붙이기
             if ((e.metaKey || e.ctrlKey) || (!e.shiftKey && !coarse())) { e.preventDefault(); submit(); }
           }} />
         {text.length > MAX_BODY - 200 && <div style={{ fontSize:'.75rem', color: over ? 'var(--red)' : 'var(--text2)', padding:'0 .4rem' }}>
           {over ? `${(text.length - MAX_BODY).toLocaleString()}자 줄여 주세요 (최대 ${MAX_BODY.toLocaleString()}자)` : `${text.length.toLocaleString()} / ${MAX_BODY.toLocaleString()}자`}</div>}
+        {ment.popup}
       </div>
       <button type="submit" disabled={!body || over || busy}
         style={{ padding:'.55rem 1rem', borderRadius:10, border:'none', background:'var(--accent)', color:'#fff', fontWeight:600, fontSize:'.9rem',
@@ -380,9 +467,11 @@ function Composer({ onSubmit, priv }) {
 // ───────── 댓글 ─────────
 // 한 줄 의견. 고치기 없이 지우기만(적은 사람). 입력칸 오른쪽에 [등록] — 결론 입력과 같은 모양.
 // part: 'list'(목록만) | 'form'(입력 줄만) | 없음(둘 다). 크게 보기는 목록을 본문과 같이 굴리고 입력 줄은 창 아래에 붙여 둔다.
-function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, autoFocus, big, part }) {
+function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, autoFocus, big, part, mention = true }) {
   const [text, setText] = useStateN('');
   const [busy, setBusy] = useStateN(false);
+  const inRef = useRefN(null);
+  const ment = useMention(text, setText, inRef, mention && !readOnly);
   const body = text.trim();
   const submit = async () => {
     if (!body || busy) return;
@@ -391,9 +480,10 @@ function Comments({ list, memberOf, userId, now, onAdd, onRemove, readOnly, auto
   };
   const form = !readOnly && part !== 'list' && (
     <form className="inrow" onSubmit={e => { e.preventDefault(); submit(); }}>
-      <input className="field" value={text} maxLength={MAX_COMMENT} placeholder="댓글 달기" aria-label="댓글" autoFocus={autoFocus && !coarse()} enterKeyHint="send"
-        onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault(); }} />
+      <input ref={inRef} className="field" value={text} maxLength={MAX_COMMENT} placeholder={mention ? '댓글 달기 · @이름 언급' : '댓글 달기'} aria-label="댓글" autoFocus={autoFocus && !coarse()} enterKeyHint="send"
+        onChange={e => setText(e.target.value)} {...ment.bind} onKeyDown={e => { if (ment.key(e)) return; if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault(); }} />
       <button type="submit" className="mini on" disabled={!body || busy}>등록</button>
+      {ment.popup}
     </form>);
   if (part === 'form') return form || null;
   return (
@@ -512,6 +602,7 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
   const [showCmt, setShowCmt] = useStateN(false);
   const menuRef = useRefN(null);
   const editRef = useAutoGrow(mode === 'edit' ? draft : '', 360);
+  const editMent = useMention(draft, setDraft, editRef, mode === 'edit' && !isPrivate(note));
   useEffectN(() => {
     if (!menu) return;
     const off = e => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenu(false); };
@@ -548,13 +639,14 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
       {mode === 'edit' ? (
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           <textarea ref={editRef} className="field" value={draft} autoFocus aria-label="포스트잇 수정"
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Escape') setMode(null); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposingKey(e)) { e.preventDefault(); saveEdit(); } }} />
+            onChange={e => setDraft(e.target.value)} {...editMent.bind}
+            onKeyDown={e => { if (editMent.key(e)) return; if (e.key === 'Escape') setMode(null); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposingKey(e)) { e.preventDefault(); saveEdit(); } }} />
           <div style={{ display:'flex', gap:6, justifyContent:'flex-end', alignItems:'center' }}>
             <span className="fpn-edit-hint" style={{ marginRight:'auto' }}>⌘/Ctrl + Enter 저장 · Esc 취소</span>
             <button type="button" className="mini" onClick={() => setMode(null)}>취소</button>
             <button type="button" className="mini on" disabled={busy || !cleanBody(draft) || draft.length > MAX_BODY} onClick={saveEdit}>저장</button>
           </div>
+          {editMent.popup}
         </div>
       ) : (
         <div className={`line${more ? ' open' : ''}`}>
@@ -569,7 +661,7 @@ function NoteCard({ note, member, mine, isNew, now, comments, newComment, member
 
       {/* 댓글 미리보기(마지막 한 줄): PC 는 늘, 폰은 펼쳤을 때만(접힌 카드는 본문 한 줄 + 아래 줄만). [댓글] 누르면 전체 + 입력 */}
       {showCmt ? (
-        <Comments list={comments} memberOf={memberOf} userId={userId} now={now} autoFocus
+        <Comments list={comments} memberOf={memberOf} userId={userId} now={now} autoFocus mention={!priv}
           onAdd={b => onComment(note, b)} onRemove={onUncomment} />
       ) : (wide || more) && last && (
         <button type="button" className="cmt-peek" onClick={() => pop ? pop('comment') : setShowCmt(true)} aria-label={`댓글 ${comments.length}개 보기`}>
@@ -635,6 +727,7 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
   const dirty = useRefN(false);
   const resRef = useRefN(null), boxRef = useRefN(null), scrollRef = useRefN(null);
   const editRef = useAutoGrow(edit ?? '', 420);
+  const editMent = useMention(edit ?? '', setEdit, editRef, edit !== null && !isPrivate(note));
   const toBottom = useRefN(false);   // 내가 댓글을 달면 목록 끝(새 댓글)으로 굴린다
   dirty.current = !!(res.trim() || edit !== null);
   // 다른 포스트잇으로 넘어가면 입력을 비운다
@@ -651,6 +744,8 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
   }, [note?.id, focus]);
   useEffectN(() => {
     const k = e => {
+      // 언급 고르는 창이 떠 있으면 Esc 는 그 창만 닫는다(입력칸의 onKeyDown 이 처리)
+      if (e.key === 'Escape' && document.querySelector('.fpn-ment')) return;
       if (e.key === 'Escape') { e.stopPropagation(); if (menu) setMenu(false); else if (edit !== null) setEdit(null); else onExit(); }
     };
     window.addEventListener('keydown', k, true);
@@ -702,9 +797,10 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
             머리줄(이름·⋯·X)은 위에, 댓글·결론 입력 줄(또는 수정의 저장·취소)은 아래에 붙여 두고, 본문·댓글 목록만 그 사이에서 굴린다. */}
         <div ref={scrollRef} className={`zoom-scroll${edge.up ? ' up' : ''}${edge.down ? ' down' : ''}`}>
           {edit !== null ? (
-            <textarea ref={editRef} className="field zoom-edit" value={edit} autoFocus aria-label="포스트잇 수정" onChange={e => setEdit(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposingKey(e)) { e.preventDefault(); saveEdit(); } }} />
+            <textarea ref={editRef} className="field zoom-edit" value={edit} autoFocus aria-label="포스트잇 수정" onChange={e => setEdit(e.target.value)} {...editMent.bind}
+              onKeyDown={e => { if (editMent.key(e)) return; if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposingKey(e)) { e.preventDefault(); saveEdit(); } }} />
           ) : <div className="zoom-body"><Linked text={note.body} /></div>}
+          {editMent.popup}
 
           {gone && <div className="zoom-gone">{gone}{note.resolution ? <> 결론: {note.resolution}</> : null}</div>}
 
@@ -726,7 +822,7 @@ function NoteModal({ note, member, mine, comments, memberOf, userId, now, focus,
           </div>
         ) : !gone && (
           <div className={`zoom-foot${edge.down ? ' more' : ''}`}>
-            <Comments part="form" list={comments} memberOf={memberOf} userId={userId} now={now}
+            <Comments part="form" list={comments} memberOf={memberOf} userId={userId} now={now} mention={!priv}
               onAdd={async b => { toBottom.current = true; const ok = await onComment(note, b); if (!ok) toBottom.current = false; return ok; }} />
             {!note.pinned && <ResolveRow big inputRef={resRef} value={res} onChange={setRes} busy={busy} onDone={done} />}
           </div>
@@ -952,6 +1048,11 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
     mark(); window.addEventListener('pagehide', mark); return () => { mark(); window.removeEventListener('pagehide', mark); }; }, [userId]);
 
   const memberOf = useCallbackN(uid => teamMembers.find(m => m.user_id === uid) || null, [teamMembers]);
+  const mentionCtx = useMemoN(() => ({
+    names: teamMembers.map(m => m.name).filter(Boolean),
+    pick: teamMembers.filter(m => m.user_id && m.is_active !== false && m.user_id !== userId && m.name),
+    myName: teamMembers.find(m => m.user_id === userId)?.name || null,
+  }), [teamMembers, userId]);
 
   const load = useCallbackN(async () => {
     // 붙어 있는 것은 전부, 정리된 것은 최근 300장까지
@@ -1115,6 +1216,7 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
   const zNote = zoom ? (notes || []).find(n => n.id === zoom.id) : null;
 
   return (
+    <MentionCtx.Provider value={mentionCtx}>
     <div className="fpn fade-in" style={{ display:'flex', flexDirection:'column', gap:16 }}>
       <style>{NOTES_CSS}</style>
       {setupNeeded && <div role="alert" style={{ padding:'12px 14px', borderRadius:10, border:'1px solid var(--border)', background:'var(--surface2)', fontSize:'.9rem' }}>
@@ -1265,5 +1367,6 @@ export function NotesPage({ supabase: sb, teamMembers, userId, toast }) {
         <button type="button" className="fpn-fab" onClick={() => { const t = composerRef.current?.querySelector('textarea'); t?.focus({ preventScroll:true }); composerRef.current?.scrollIntoView({ behavior:'smooth', block:'center' }); }}>＋ 붙이기</button>, document.body)}
       {undo && ReactDOM.createPortal(<div className="fpn-undo" role="status">{undo.text}<button type="button" onClick={() => { const f = undo.fn; clearTimeout(undoT.current); setUndo(null); f(); }}>되돌리기</button></div>, document.body)}
     </div>
+    </MentionCtx.Provider>
   );
 }

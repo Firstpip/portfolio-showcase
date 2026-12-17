@@ -1,5 +1,5 @@
 // 포스트잇 판단 코드 시험 (2026-12-10) — 세 시간대에서 돌린다(package.json test)
-import { boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, STATUS_LABEL, periodRange, noteMatches, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate } from './notes.mjs';
+import { boardOf, meetingQueue, closedGroups, noteAge, dayHeading, splitLinks, cleanBody, isMine, commentsByNote, hasNewComment, STATUS_LABEL, periodRange, noteMatches, filterNotes, filterActive, isPrivate, sharedAt, canMakePrivate, mentionMatches, mentionedNames, mentionQuery, mentionCandidates, insertMention, splitRich } from './notes.mjs';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -102,6 +102,22 @@ const note = (id, kst, o = {}) => ({ id, body: id, status: 'open', pinned: false
   eq('나만 보기로 되돌리기: 남 댓글 있으면 불가(지운 것·내 것은 괜찮음)', [
     canMakePrivate(n, []), canMakePrivate(n, [{ created_by: 'u1' }]), canMakePrivate(n, [{ created_by: 'u2', deleted_at: 'x' }]), canMakePrivate(n, [{ created_by: 'u2' }])],
     [true, true, true, false]);
+}
+
+// 9) 언급 @이름 (2026-12-17)
+{
+  const names = ['김가람', '이나래', '김가람솔'];
+  eq('언급 찾기: 앞이 공백·줄 시작·괄호면 언급, 메일 주소는 아님, 긴 이름 먼저', mentionedNames('@김가람님 확인\n(@이나래) a@김가람 @김가람솔 @없는사람', names), ['김가람', '이나래', '김가람솔']);
+  eq('메일 주소만 있으면 없음', mentionedNames('kim@이나래.com', names), []);
+  eq('자리', mentionMatches('x @이나래 y', names), [{ start: 2, end: 6, name: '이나래' }]);
+  eq('입력 중 찾는 말', [mentionQuery('회의 @김', 5), mentionQuery('@', 1), mentionQuery('a@b', 3), mentionQuery('@김가람 ', 5), mentionQuery('회의 @김가람', 3)],
+    [{ start: 3, q: '김' }, { start: 0, q: '' }, null, null, null]);
+  const ms = [{ name: '김가람' }, { name: '이나래' }, { name: '박가온' }];
+  eq('고를 사람: 앞에서 맞는 사람 먼저', mentionCandidates(ms, '가').map(m => m.name), ['김가람', '박가온']);
+  eq('고를 사람: 빈 찾는 말은 전원', mentionCandidates(ms, '').length, 3);
+  eq('넣기: 뒤가 공백이면 그대로', insertMention('회의 @김 할까', 3, 5, '김가람'), { text: '회의 @김가람 할까', caret: 7 });
+  eq('넣기: 끝에서', insertMention('@이', 0, 2, '이나래'), { text: '@이나래 ', caret: 5 });
+  eq('그리기: 링크·언급·글자', splitRich('@이나래 https://a.io 봐 주세요', names).map(p => p.t), ['mention', 'text', 'link', 'text']);
 }
 
 console.log(`\n${pass} 통과 / ${fail} 실패`);

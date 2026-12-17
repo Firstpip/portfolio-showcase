@@ -164,3 +164,55 @@ export const filterActive = f => !!(f && (String(f.q || '').trim() || (f.period 
 
 // 정리된 것에서 완료한 시각(같은 날 묶음 아래라 'HH:MM'만, 한국 시각)
 export const kstTime = iso => kstParts(iso)?.time || '';
+
+// ───────── 언급(@이름, 2026-12-17 사용자 요청) ─────────
+// 본문·댓글 글자 속 '@팀원이름'이 언급이다(DB 칸 없음 — 알림 함수 supabase/functions/calendar-push/notes.ts 도 같은 규칙으로 글자에서 찾는다).
+//   '@' 앞이 글자·숫자면 언급이 아니다(메일 주소 a@b.com). 이름 뒤에는 무엇이 와도 된다('@김가람님', '@김가람,').
+//   이름이 겹치면(김가람 / 김가람솔) 긴 이름부터 맞춘다.
+const MENTION_BEFORE = /[0-9A-Za-z가-힣_.\-]/;
+export function mentionMatches(text, names) {
+  const s = String(text || ''), list = [...new Set((names || []).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const out = [];
+  if (!list.length) return out;
+  for (let i = s.indexOf('@'); i !== -1; i = s.indexOf('@', i + 1)) {
+    if (i > 0 && MENTION_BEFORE.test(s[i - 1])) continue;
+    const name = list.find(n => s.startsWith(n, i + 1));
+    if (name) { out.push({ start: i, end: i + 1 + name.length, name }); i += name.length; }
+  }
+  return out;
+}
+export const mentionedNames = (text, names) => [...new Set(mentionMatches(text, names).map(m => m.name))];
+
+// 입력 중인 '@찾는말' (커서 바로 앞). 없으면 null. start = '@' 자리.
+export function mentionQuery(text, caret) {
+  const before = String(text || '').slice(0, caret ?? String(text || '').length);
+  const m = before.match(/(^|[^0-9A-Za-z가-힣_.\-])@([^\s@]{0,12})$/);
+  return m ? { start: before.length - m[2].length - 1, q: m[2] } : null;
+}
+// 고를 사람: 찾는 말이 이름에 들어 있는 사람(앞에서부터 맞는 사람 먼저)
+export function mentionCandidates(members, q) {
+  const k = String(q || '').toLowerCase();
+  return (members || []).filter(m => m?.name && m.name.toLowerCase().includes(k))
+    .sort((a, b) => (a.name.toLowerCase().startsWith(k) ? 0 : 1) - (b.name.toLowerCase().startsWith(k) ? 0 : 1));
+}
+// '@찾는말'을 '@이름 '으로 바꾼다 → 새 글과 커서 자리
+export function insertMention(text, start, caret, name) {
+  const s = String(text || ''), rest = s.slice(caret);
+  const ins = `@${name}` + (/^\s/.test(rest) ? '' : ' ');
+  return { text: s.slice(0, start) + ins + rest, caret: start + ins.length };
+}
+// 본문 그리기용: 링크 + 언급 + 글자
+export function splitRich(text, names) {
+  const out = [];
+  for (const p of splitLinks(String(text || ''))) {
+    if (p.t !== 'text') { out.push(p); continue; }
+    let last = 0;
+    for (const m of mentionMatches(p.v, names)) {
+      if (m.start > last) out.push({ t: 'text', v: p.v.slice(last, m.start) });
+      out.push({ t: 'mention', v: p.v.slice(m.start, m.end), name: m.name });
+      last = m.end;
+    }
+    if (last < p.v.length) out.push({ t: 'text', v: p.v.slice(last) });
+  }
+  return out;
+}

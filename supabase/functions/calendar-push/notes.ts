@@ -15,12 +15,18 @@
 //   - since: 이 기능을 켠 시각(index.ts 가 처음 실행 때 기록). 그 전 일은 알리지 않는다(첫 배포에 지난 사흘 치가 쏟아지지 않게).
 // 키: 댓글 nc:<댓글id> · 완료 nd:<포스트잇id>:<닫은 시각> · 삭제 nx:<포스트잇id>:<지운 시각>
 //   — 다시 열고 또 완료하거나, 복구 뒤 또 지우면 시각이 달라 새로 한 번 간다.
+//
+// 언급(@이름, 2026-12-17 사용자 요청): 공유 포스트잇 본문·댓글에 '@팀원이름'이 있으면 그 사람에게(쓴 사람 본인은 빼고).
+//   DB 칸 없이 글자에서 찾는다 — 화면 dashboard/src/notes.mjs mentionMatches 와 같은 규칙(notes.test.ts 가 대조).
+//   본문: 공유된(새로 붙이거나 개인→공유) 지 얼마 안 됐거나, 붙어 있는 포스트잇을 고쳐 언급이 생겼을 때. 키 nt:<포스트잇id>:<사람id> — 한 포스트잇에서 한 사람에게 한 번.
+//   댓글: 키 nk:<댓글id>:<사람id>. 그 포스트잇을 적은 사람은 댓글 알림을 이미 받으므로 언급 알림을 따로 보내지 않는다.
+//   지워진 포스트잇·개인 포스트잇은 대상 아님. mentionSince(언급 알림을 켠 시각) 전 글은 알리지 않는다.
 
 type Row = Record<string, any>;
 export type NMember = { id: string; name: string; user_id: string | null };
-export type NInput = { members: NMember[]; notes: Row[]; comments: Row[]; meetings: Row[]; since?: number };
+export type NInput = { members: NMember[]; notes: Row[]; comments: Row[]; meetings: Row[]; since?: number; mentionSince?: number };
 export type NItem = {
-  key: string; member: string; note: Row; kind: "comment" | "done" | "deleted";
+  key: string; member: string; note: Row; kind: "comment" | "done" | "deleted" | "mention" | "cmention";
   actor: string; at: string; meeting?: string; comment?: Row;
 };
 // key 는 기록·재시도 구분용(중복 방지는 items 의 항목 키가 한다)
@@ -38,6 +44,19 @@ const URL_NOTES = "./?cal=1#notes";
 const t = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 const first = (s: string, n = 40) => { const l = String(s || "").split("\n")[0].trim(); return l.length > n ? l.slice(0, n - 1) + "…" : l; };
 const q = (s: string, n = 40) => `“${first(s, n)}”`;
+
+// 글 속 언급된 이름 — 화면 notes.mjs mentionMatches 와 같은 규칙('@' 앞이 글자·숫자면 메일 주소로 보고 뺌, 긴 이름 먼저)
+const MENTION_BEFORE = /[0-9A-Za-z가-힣_.\-]/;
+export function mentionedNames(text: string, names: string[]): string[] {
+  const s = String(text || ""), list = [...new Set(names.filter(Boolean))].sort((a, b) => b.length - a.length);
+  const out = new Set<string>();
+  for (let i = s.indexOf("@"); i !== -1; i = s.indexOf("@", i + 1)) {
+    if (i > 0 && MENTION_BEFORE.test(s[i - 1])) continue;
+    const name = list.find((n) => s.startsWith(n, i + 1));
+    if (name) { out.add(name); i += name.length; }
+  }
+  return [...out];
+}
 
 // 지금 보낼 수 있는 항목(아직 안 보낸 것인지는 index.ts 가 키로 가린다)
 export function noteAlertItems(inp: NInput, now: number): NItem[] {
@@ -67,6 +86,29 @@ export function noteAlertItems(inp: NInput, now: number): NItem[] {
     const n = notesById.get(c.note_id); const o = owner(n as Row);
     if (!n || !o || n.deleted_at || c.created_by === n.created_by) continue;
     items.push({ key: `nc:${c.id}`, member: o.id, note: n, kind: "comment", actor: c.created_by, at: c.created_at, comment: c });
+  }
+  // 언급
+  const names = inp.members.map((m) => m.name).filter(Boolean);
+  const byName = new Map(inp.members.filter((m) => m.user_id).map((m) => [m.name, m]));
+  const mFrom = Math.max(from, inp.mentionSince ?? -Infinity);
+  const mWindow = (s: string | null | undefined) => { const x = t(s); return x >= mFrom && x <= now - NOTES_SETTLE_MS; };
+  const targets = (text: string, actor: string) => mentionedNames(text, names).map((nm) => byName.get(nm)).filter((m): m is NMember => !!m && m.user_id !== actor);
+  for (const n of inp.notes) {
+    if (!owner(n) || n.deleted_at) continue;
+    // 새로 공유됐거나(닫힌 뒤여도), 붙어 있는 것을 고쳤을 때(updated_at — 같은 사람에겐 키로 한 번만)
+    const fresh = mWindow(n.shared_at || n.created_at), edited = n.status === "open" && mWindow(n.updated_at);
+    if (!fresh && !edited) continue;
+    for (const m of targets(n.body, n.created_by))
+      items.push({ key: `nt:${n.id}:${m.id}`, member: m.id, note: n, kind: "mention", actor: n.created_by, at: fresh ? (n.shared_at || n.created_at) : n.updated_at });
+  }
+  for (const c of inp.comments) {
+    if (c.deleted_at || !mWindow(c.created_at)) continue;
+    const n = notesById.get(c.note_id);
+    if (!n || !owner(n) || n.deleted_at) continue;
+    for (const m of targets(c.body, c.created_by)) {
+      if (m.user_id === n.created_by) continue;   // 적은 사람은 댓글 알림으로 받는다
+      items.push({ key: `nk:${c.id}:${m.id}`, member: m.id, note: n, kind: "cmention", actor: c.created_by, at: c.created_at, comment: c });
+    }
   }
   return items;
 }
@@ -135,8 +177,19 @@ export function buildNoteAlerts(items: NItem[], members: NMember[], prior: Set<s
       const n = xs[0].note, del = xs.find((x) => x.kind === "deleted"), done = xs.find((x) => x.kind === "done");
       const cs = xs.filter((x) => x.kind === "comment").sort((a, b) => t(a.at) - t(b.at));
       const cLines = cs.slice(-3).map((x) => `${name(x.actor)}: ${first(x.comment!.body, 60)}`);
+      // 언급(남의 포스트잇 — 적은 사람 몫인 댓글·완료·삭제와는 섞이지 않는다)
+      const mn = xs.find((x) => x.kind === "mention");
+      const cm = xs.filter((x) => x.kind === "cmention").sort((a, b) => t(a.at) - t(b.at));
+      const cmLines = cm.slice(-3).map((x) => `${name(x.actor)}: ${first(x.comment!.body, 60)}`);
       let title: string, body: string;
-      if (del) { title = `🗑 ${name(del.actor)}님이 내 포스트잇을 삭제`; body = `${q(n.body)} · 휴지통에서 복구할 수 있어요`; }
+      if (mn) {
+        title = `📣 ${name(mn.actor)}님이 포스트잇에서 나를 언급`;
+        body = first(n.body, 80) + (cm.length ? `\n💬 ${cmLines.join("\n💬 ")}` : "");
+      } else if (cm.length === 1) {
+        title = `📣 ${name(cm[0].actor)}님이 댓글에서 나를 언급`; body = `${first(cm[0].comment!.body, 80)}\n${q(n.body)}`;
+      } else if (cm.length) {
+        title = `📣 댓글에서 나를 언급 ${cm.length}개`; body = `${cmLines.join("\n")}${cm.length > 3 ? `\n외 ${cm.length - 3}개` : ""}\n${q(n.body)}`;
+      } else if (del) { title = `🗑 ${name(del.actor)}님이 내 포스트잇을 삭제`; body = `${q(n.body)} · 휴지통에서 복구할 수 있어요`; }
       else if (done) {
         title = `✅ ${name(done.actor)}님이 내 포스트잇을 완료`;
         body = q(n.body) + (n.resolution ? ` → ${first(n.resolution, 60)}` : "") + (cs.length ? `\n💬 ${cLines.join("\n💬 ")}` : "");
@@ -147,7 +200,7 @@ export function buildNoteAlerts(items: NItem[], members: NMember[], prior: Set<s
     }
     // ③ 한 번에 너무 많으면 한 건으로
     if (perNote.length >= MERGE_FROM) {
-      out.push({ key: `ns:${perNote[0].items[0]}`, member, title: `📌 내 포스트잇 소식 ${perNote.length}건`,
+      out.push({ key: `ns:${perNote[0].items[0]}`, member, title: `📌 ${perNote.some((a) => a.title.startsWith("📣")) ? "" : "내 "}포스트잇 소식 ${perNote.length}건`,
         body: perNote.slice(0, 4).map((a) => a.title.replace(/^\S+\s/, "")).join("\n") + (perNote.length > 4 ? `\n외 ${perNote.length - 4}건` : ""),
         url: URL_NOTES, tag: `ns:${perNote[0].items[0]}`, items: perNote.flatMap((a) => a.items) });
     } else out.push(...perNote);
