@@ -78,7 +78,15 @@ eq('열람일 다음 날 방문 → 유력', grade([row('g', '10-23 00:10')], pr
   eq('위시켓 경유 5초 → 유력', lv(row('m', at1, { dwell_ms: 5000, interactions: 0 })), ['likely']);
   eq('위시켓 경유 · 짧아도 조작 있음 → 유력', lv(row('m', at1, { dwell_ms: 2000, interactions: 1 })), ['likely']);
   eq('위시켓 경유 · 결과물 2개를 훑음 → 유력', lv(row('m', at1, quick), row('m', '11-09 19:41', { ...quick, portfolio: 2 })), ['likely']);
-  eq('직접 접속 → 미확인', lv(row('m', at1, { referrer_origin: null })), ['unknown']);
+  eq('같은 IP 두 기기: 직접 접속은 바로 나감, 카카오톡 공유가 오래 봄 → 미확인', lv(row('m', at1, { ...quick, referrer_origin: null }), row('m', '11-09 19:41', { ua: IPHONE + ' KAKAOTALK', viewport: '393x651', referrer_origin: null })), ['unknown']);
+  eq('같은 IP 두 기기: 위시켓 기기가 실제로 봄 → 유력', lv(row('m', at1), row('m', '11-09 19:41', { ua: IPHONE, viewport: '393x651', referrer_origin: null, ...quick })), ['likely']);
+  eq('기기 정보 없음: 같은 세션이면 합쳐 본다', lv(row('m', at1, { ...quick, ua: null, session_id: 'x' }), row('m', '11-09 19:41', { ua: null, session_id: 'x', portfolio: 2, referrer_origin: 'https://firstpip.github.io' })), ['likely']);
+  const none = { referrer_origin: null };
+  eq('경유 비어 있음 · 열람 +10분 → 유력(위시켓이 경유를 안 보낸다)', lv(row('m', at1, none)), ['likely']);
+  eq('경유 비어 있음 · 열람 +24시간 넘음 → 미확인', lv(row('m', '11-10 19:31', none)), ['unknown']);
+  eq('위시켓 경유가 찍히면 7일 뒤도 유력', lv(row('m', '11-16 19:31')), ['likely']);
+  eq('유력이던 사람의 며칠 뒤 재방문 → 유력', lv(row('m', at1, none), row('m', '11-12 10:00', none)), ['likely', 'likely']);
+  eq('며칠 뒤 다른 IP 의 직접 접속 → 미확인', lv(row('m', at1, none), row('m', '11-12 10:00', { ...none, ip_hash: 'ipB' })), ['unknown', 'likely']);
   eq('구글 경유 → 미확인', lv(row('m', at1, { referrer_origin: 'https://www.google.com' })), ['unknown']);
   eq('카카오톡 공유 → 미확인', lv(row('m', at1, { referrer_origin: null, ua: IPHONE + ' KAKAOTALK' })), ['unknown']);
 }

@@ -14,9 +14,12 @@
 //   나머지(제외 아님)는 근거(열람 후 얼마, 경유, 다른 결과물 탐색, 재방문, 바로 나감)를 설명으로 붙인다.
 // 2026-12-25 개정: 나머지를 '발주처 유력'과 '미확인'으로 나눈다.
 //   왜: 레포와 결과물 페이지가 공개돼 있어 '링크를 알 사람은 발주처뿐'이 보장되지 않고, 팀원 폰(모바일 데이터)도 섞인다.
-//     · 발주처 유력 — 위시켓에서 눌러 들어옴 + 지원서 열람 뒤가 확실 + 5초 이상 보거나 조작했거나 결과물 2개 이상
-//     · 미확인 — 그 밖의 외부 방문(직접 접속·메신저 공유·검색 경유·바로 나감). 발주처일 수도 아닐 수도 있다.
-//   '유력'도 추정이다 — 위시켓에서 링크를 누른 팀원·위시켓 매니저는 구분할 수 없다.
+//     · 발주처 유력 — 지원서 열람 뒤 + 그 기기에서 실제로 봄(5초 이상·조작·결과물 2개 이상 중 하나) + 검색·메신저·다른 사이트 경유 아님
+//       + 다음 중 하나: 열람 24시간 안 / 위시켓 경유가 찍힘 / 이미 유력이던 사람의 재방문
+//     · 미확인 — 그 밖의 외부 방문. 발주처일 수도 아닐 수도 있다.
+//   위시켓 경유를 필수로 두지 않는다 — 실데이터(2026-12-25, 외부 방문 18건)에서 열람 1~2분 뒤 방문도 거의 다 경유가 비어 있었다.
+//   24시간: 같은 자료에서 열람 뒤 간격이 '4시간 이내'와 '2일 이상'으로 갈렸다. 미팅·계약으로 검증한 값은 아니다(표본 부족).
+//   '유력'도 추정이다 — 등록 안 된 네트워크의 팀원·위시켓 매니저는 구분할 수 없다.
 import { kstStartOfDay, isYmd } from './dates.mjs';
 
 export function appliedAtOf(project) {
@@ -29,6 +32,7 @@ export function appliedAtOf(project) {
 export const fmtGap = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}분` : m < 1440 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${Math.floor(m / 1440)}일`; };
 const VISIT_GAP = 30 * 60000;                 // 같은 사람의 세션을 한 방문으로 묶는 간격
 const VIEW_WINDOW_BEFORE = 2 * 60000;         // 알림 시각은 분 단위 — 앞쪽 2분 여유
+const FRESH_VIEW = 24 * 3600000;              // 열람 뒤 이 안에 들어오면 지원서를 보다가 누른 것으로 본다
 const DEVICE_WINDOW = 24 * 3600000;           // 같은 기기 정보로 다른 공고 방문을 묶는 시간 창(설명용)
 const HOME_TZ = 'Asia/Seoul';
 // 메신저·SNS 앱 내부 브라우저 — 링크가 대화방으로 공유됐다는 흔적 (클라이언트 쪽 내부 검토 신호)
@@ -70,7 +74,7 @@ export function visitSessions(rows, project, pv, cross = {}) {
     const who = r.ip_hash || `s:${r.session_id}`;
     let v = open.get(who);
     if (!v || new Date(r.created_at) - new Date(v.end) > VISIT_GAP) {
-      v = { id: `${who}|${r.created_at}`, who, ip: r.ip_hash, dev: deviceKey(r), start: r.created_at, end: r.last_seen_at || r.created_at, portfolios: new Set(), sessions: new Set(), dwell: 0, ix: 0, scroll: 0, fromWishket: false, otherRef: null, inApp: false, foreignTz: false };
+      v = { id: `${who}|${r.created_at}`, who, ip: r.ip_hash, dev: deviceKey(r), start: r.created_at, end: r.last_seen_at || r.created_at, portfolios: new Set(), sessions: new Set(), dwell: 0, ix: 0, scroll: 0, fromWishket: false, devs: new Map(), otherRef: null, inApp: false, foreignTz: false };
       open.set(who, v); visits.push(v);
     }
     if ((r.last_seen_at || r.created_at) > v.end) v.end = r.last_seen_at || r.created_at;
@@ -83,9 +87,17 @@ export function visitSessions(rows, project, pv, cross = {}) {
     const ref = r.referrer_origin || '';
     if (/wishket\.com/i.test(ref)) v.fromWishket = true;
     else if (ref && !/firstpip\.github\.io/i.test(ref)) v.otherRef = ref.replace(/^https?:\/\/(www\.)?/, '');
+    // 유력 판정은 기기별로 본다 — 같은 IP(사무실)의 두 사람이 한 방문으로 묶여도 '위시켓 경유'와 '실제로 봄'이 섞이지 않게
+    const dk = deviceKey(r) || `s:${r.session_id}`;
+    const d = v.devs.get(dk) || { wishket: false, elsewhere: false, dwell: 0, ix: 0, portfolios: new Set() };
+    v.devs.set(dk, d);
+    if (/wishket\.com/i.test(ref)) d.wishket = true;
+    if ((ref && !/wishket\.com|firstpip\.github\.io/i.test(ref)) || IN_APP_RE.test(r.ua || '')) d.elsewhere = true;
+    d.dwell += r.dwell_ms || 0; d.ix += r.interactions || 0; d.portfolios.add(r.portfolio);
     if (IN_APP_RE.test(r.ua || '')) v.inApp = true;
     if (r.tz && r.tz !== HOME_TZ) v.foreignTz = true;
   }
+  const likelyWho = new Set();   // 이미 '유력'이던 사람
   const seen = new Set();   // 이미 외부 방문으로 센 사람 → 재방문
   for (const v of visits) {
     const start = new Date(v.start), t0 = start.getTime();
@@ -95,7 +107,8 @@ export function visitSessions(rows, project, pv, cross = {}) {
       if (e.slug !== project.slug && Math.abs(e.t - t0) <= DEVICE_WINDOW) others.add(e.slug);
     }
     const sinceView = viewedAt ? start - viewedAt : null;
-    const bounced = v.dwell < 5000 && v.ix === 0 && v.portfolios.size < 2;
+    const isBounce = (x) => x.dwell < 5000 && x.ix === 0 && x.portfolios.size < 2;
+    const bounced = isBounce(v);
     let skip = null;
     if (v.ip && ownIps.has(v.ip)) skip = '우리 쪽(생성 자동화가 돈 곳)';
     else if (v.foreignTz && bounced) skip = '크롤러(해외 시간대·바로 나감)';
@@ -115,7 +128,11 @@ export function visitSessions(rows, project, pv, cross = {}) {
     }
     // 열람일만 있는 옛 행은 그날 방문이 열람 앞인지 뒤인지 모른다 — 다음 날부터 확실
     const surelyAfterView = sinceView != null || (viewedDay && t0 >= viewedDay.getTime() + 24 * 3600000);
-    v.level = skip ? 'skip' : v.fromWishket && surelyAfterView && !bounced ? 'likely' : 'unknown';
+    const fresh = sinceView != null && sinceView <= FRESH_VIEW;
+    const likely = !skip && surelyAfterView
+      && [...v.devs.values()].some(d => !isBounce(d) && !d.elsewhere && (d.wishket || fresh || likelyWho.has(v.who)));
+    if (likely) likelyWho.add(v.who);
+    v.level = skip ? 'skip' : likely ? 'likely' : 'unknown';
     v.reasons = reasons;
   }
   return visits.sort((a, b) => (a.start < b.start ? 1 : -1));

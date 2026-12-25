@@ -361,8 +361,8 @@ function daysBetween(d1, d2) { return daysBetweenKst(d1, d2); }
 // 결과물 방문 등급 판정은 visits.mjs (npm test 로 실데이터 사례 검증)
 const fmtViewedAt = (pv) => pv?.viewed_at ? fmtWhen(pv.viewed_at) : fmtViewedOn(pv?.viewed_on);
 const VISIT_LEVEL = {
-  likely:  { label: '발주처 유력', color: 'var(--green)', tip: '위시켓에서 들어와 지원서 열람 뒤에 실제로 본 방문 — 눌러서 보기' },
-  unknown: { label: '미확인', color: 'var(--yellow)', tip: '발주처인지 알 수 없는 외부 방문(직접 접속·메신저·검색 경유·바로 나감) — 눌러서 보기' },
+  likely:  { label: '발주처 유력', color: 'var(--green)', tip: '지원서 열람 24시간 안(또는 위시켓 경유·유력이던 사람의 재방문)에 실제로 본 방문 — 눌러서 보기' },
+  unknown: { label: '미확인', color: 'var(--yellow)', tip: '발주처인지 알 수 없는 외부 방문(열람 하루 뒤 직접 접속·메신저·검색 경유·바로 나감) — 눌러서 보기' },
   skip:    { label: '제외', color: 'var(--text2)', tip: '우리 쪽(생성 자동화가 돈 곳)·크롤러·지원 전·지원서 열람 전 방문 — 눌러서 보기' },
 };
 const fmtDwell = (ms) => { const s = Math.round((ms || 0) / 1000); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
@@ -449,7 +449,7 @@ function VisitPanel({ project }) {
               </div>
             ))}
             <div style={{ marginTop:6, color:'var(--text2)', fontSize:'0.75rem' }}>
-              '발주처 유력'은 위시켓에서 들어와 지원서 열람 뒤에 실제로 본 방문입니다. 추정이며 본인 확인은 아닙니다{excluded ? ` · 팀 네트워크·자동화·봇 ${excluded}건은 처음부터 뺌` : ''}
+              '발주처 유력'은 지원서 열람 하루 안에(또는 위시켓을 거쳐, 또는 다시) 들어와 실제로 본 방문입니다. 추정이며 본인 확인은 아닙니다{excluded ? ` · 팀 네트워크·자동화·봇 ${excluded}건은 처음부터 뺌` : ''}
             </div>
           </>
         )}
