@@ -11,7 +11,12 @@
 //     · 지원서 열람 전(열람 기록이 없거나 열람 시각보다 2분 넘게 앞섬) — 발주처는 지원서를 열어야 링크를 본다.
 //       지원 당일 링크를 확인한 팀원 폰(모바일 데이터라 IP 가 매번 바뀜)이 여기서 빠진다.
 //       열람 시각은 1시간 주기 동기화라 늦게 채워질 수 있다 — 화면을 열 때마다 다시 계산되므로 그때 바로잡힌다.
-//   나머지는 모두 '발주처 방문'. 근거(열람 후 얼마, 경유, 다른 결과물 탐색, 재방문, 바로 나감)는 설명으로만 붙인다.
+//   나머지(제외 아님)는 근거(열람 후 얼마, 경유, 다른 결과물 탐색, 재방문, 바로 나감)를 설명으로 붙인다.
+// 2026-12-25 개정: 나머지를 '발주처 유력'과 '미확인'으로 나눈다.
+//   왜: 레포와 결과물 페이지가 공개돼 있어 '링크를 알 사람은 발주처뿐'이 보장되지 않고, 팀원 폰(모바일 데이터)도 섞인다.
+//     · 발주처 유력 — 위시켓에서 눌러 들어옴 + 지원서 열람 뒤가 확실 + 5초 이상 보거나 조작했거나 결과물 2개 이상
+//     · 미확인 — 그 밖의 외부 방문(직접 접속·메신저 공유·검색 경유·바로 나감). 발주처일 수도 아닐 수도 있다.
+//   '유력'도 추정이다 — 위시켓에서 링크를 누른 팀원·위시켓 매니저는 구분할 수 없다.
 import { kstStartOfDay, isYmd } from './dates.mjs';
 
 export function appliedAtOf(project) {
@@ -51,7 +56,7 @@ export function buildCross(rows, automationRows = []) {
 }
 
 // rows: 이 공고의 외부 방문 행 / cross: buildCross() 결과 (전체 공고)
-//   반환 방문마다 level: 'client'(발주처 방문) | 'skip'(제외), reasons: 근거 문구(제외면 첫 항목이 제외 사유)
+//   반환 방문마다 level: 'likely'(발주처 유력) | 'unknown'(미확인 외부) | 'skip'(제외), reasons: 근거 문구(제외면 첫 항목이 제외 사유)
 export function visitSessions(rows, project, pv, cross = {}) {
   const { ipFirst = {}, devSeen = {}, ownIps = new Set() } = cross;
   const applied = appliedAtOf(project);
@@ -81,7 +86,7 @@ export function visitSessions(rows, project, pv, cross = {}) {
     if (IN_APP_RE.test(r.ua || '')) v.inApp = true;
     if (r.tz && r.tz !== HOME_TZ) v.foreignTz = true;
   }
-  const seen = new Set();   // 이미 '발주처 방문'이던 사람 → 재방문
+  const seen = new Set();   // 이미 외부 방문으로 센 사람 → 재방문
   for (const v of visits) {
     const start = new Date(v.start), t0 = start.getTime();
     const others = new Set();
@@ -108,7 +113,9 @@ export function visitSessions(rows, project, pv, cross = {}) {
       if (bounced) reasons.push('바로 나감');
       seen.add(v.who);
     }
-    v.level = skip ? 'skip' : 'client';
+    // 열람일만 있는 옛 행은 그날 방문이 열람 앞인지 뒤인지 모른다 — 다음 날부터 확실
+    const surelyAfterView = sinceView != null || (viewedDay && t0 >= viewedDay.getTime() + 24 * 3600000);
+    v.level = skip ? 'skip' : v.fromWishket && surelyAfterView && !bounced ? 'likely' : 'unknown';
     v.reasons = reasons;
   }
   return visits.sort((a, b) => (a.start < b.start ? 1 : -1));

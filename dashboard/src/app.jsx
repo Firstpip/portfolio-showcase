@@ -361,15 +361,16 @@ function daysBetween(d1, d2) { return daysBetweenKst(d1, d2); }
 // 결과물 방문 등급 판정은 visits.mjs (npm test 로 실데이터 사례 검증)
 const fmtViewedAt = (pv) => pv?.viewed_at ? fmtWhen(pv.viewed_at) : fmtViewedOn(pv?.viewed_on);
 const VISIT_LEVEL = {
-  client: { label: '발주처 방문', color: 'var(--green)' },
-  skip:   { label: '제외', color: 'var(--text2)' },
+  likely:  { label: '발주처 유력', color: 'var(--green)', tip: '위시켓에서 들어와 지원서 열람 뒤에 실제로 본 방문 — 눌러서 보기' },
+  unknown: { label: '미확인', color: 'var(--yellow)', tip: '발주처인지 알 수 없는 외부 방문(직접 접속·메신저·검색 경유·바로 나감) — 눌러서 보기' },
+  skip:    { label: '제외', color: 'var(--text2)', tip: '우리 쪽(생성 자동화가 돈 곳)·크롤러·지원 전·지원서 열람 전 방문 — 눌러서 보기' },
 };
 const fmtDwell = (ms) => { const s = Math.round((ms || 0) / 1000); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
 const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const fmtViewedOn = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? `${+m[2]}/${+m[3]}` : ''; };
 
 // 목록 행 배지 — 지원서 열람일 + 결과물 방문
-//   발주처 방문(우리 쪽·크롤러·열람 전을 뺀 방문)이 있으면 그 첫 방문 날짜를 초록으로. 없으면 배지를 달지 않는다(2026-11-20).
+//   '발주처 유력' 방문이 있으면 그 첫 방문 날짜를 초록으로, 미확인 외부 방문만 있으면 회색 물음표로. 둘 다 없으면 달지 않는다(2026-12-25).
 function VisitBadge({ project }) {
   const { summary, views, visitsBySlug, cross } = React.useContext(VisitCtx);
   const slug = project.slug;
@@ -377,24 +378,25 @@ function VisitBadge({ project }) {
   const rows = visitsBySlug[slug];
   const visits = React.useMemo(() => (rows ? visitSessions(rows, project, pv, cross) : null), [rows, project, pv, cross]);
   if (!sv && !rows && !pv?.viewed_on) return null;
-  const highs = (visits || []).filter(v => v.level === 'client');
-  const first = highs[highs.length - 1];   // 시작 역순 정렬 → 마지막이 첫 방문
+  const likely = (visits || []).filter(v => v.level === 'likely'), unknown = (visits || []).filter(v => v.level === 'unknown');
+  const lv = likely.length ? 'likely' : 'unknown', shown = likely.length ? likely : unknown;
+  const first = shown[shown.length - 1];   // 시작 역순 정렬 → 마지막이 첫 방문
   return (
     <>
       {pv?.viewed_on && <span style={{ fontSize:'0.7rem', color:'var(--accent2)', fontWeight:500 }} title={`위시켓 지원서 열람 ${pv.viewed_at ? fmtWhen(pv.viewed_at) : pv.viewed_on}`}>📨{fmtViewedOn(pv.viewed_on)}</span>}
-      {first && <span style={{ fontSize:'0.7rem', color:'var(--green)', fontWeight:700 }}
-            title={`발주처 방문 ${highs.length}회 — 첫 방문 ${fmtWhen(first.start)}${first.reasons.length ? ` (${first.reasons.join(' · ')})` : ''}`}>👀{fmtWhen(first.start).split(' ')[0]}{highs.length > 1 ? ` ×${highs.length}` : ''}</span>}
+      {first && <span style={{ fontSize:'0.7rem', color: lv === 'likely' ? 'var(--green)' : 'var(--text2)', fontWeight: lv === 'likely' ? 700 : 500 }}
+            title={`${VISIT_LEVEL[lv].label} 방문 ${shown.length}회 — 첫 방문 ${fmtWhen(first.start)}${first.reasons.length ? ` (${first.reasons.join(' · ')})` : ''}${lv === 'likely' && unknown.length ? ` · 미확인 ${unknown.length}회 별도` : ''}`}>👀{lv === 'unknown' ? '?' : ''}{fmtWhen(first.start).split(' ')[0]}{shown.length > 1 ? ` ×${shown.length}` : ''}</span>}
     </>
   );
 }
 
-// 상세 모달 패널 — 열람일 + 발주처 방문/제외 횟수. 누르면 그 방문(근거·체류·조작)이 바로 밑에 펼쳐진다.
+// 상세 모달 패널 — 열람일 + 발주처 유력/미확인/제외 횟수. 누르면 그 방문(근거·체류·조작)이 바로 밑에 펼쳐진다.
 function VisitPanel({ project }) {
   const { views, cross } = React.useContext(VisitCtx);
   const pv = views[project.slug];
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
-  const [openLevel, setOpenLevel] = useState('client');   // 펼친 쪽 (한 번에 하나) — 발주처 방문은 처음부터 펼친다
+  const [openLevel, setOpenLevel] = useState(undefined);   // 펼친 쪽 (한 번에 하나, null = 모두 접음) — 고르기 전엔 유력, 없으면 미확인을 펼친다
   useEffect(() => {
     let alive = true;
     supabase.from(VISITS_TABLE)
@@ -410,6 +412,7 @@ function VisitPanel({ project }) {
   const ownIps = new Set([...(cross?.ownIps || []), ...(rows || []).filter(r => r.is_automation && r.ip_hash).map(r => r.ip_hash)]);
   const visits = rows ? visitSessions(external, project, pv, { ...cross, ownIps }) : [];
   if (rows && !visits.length && !pv && !excluded) return null;
+  const shownLevel = openLevel !== undefined ? openLevel : ['likely', 'unknown'].find(lv => visits.some(v => v.level === lv)) || null;
   return (
     <div style={{ marginBottom:'0.75rem', padding:'0.6rem 0.75rem', borderRadius:8, background:'var(--surface2)', border:'1px solid var(--border)', fontSize:'0.8rem' }}>
       <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6, fontWeight:600 }}>
@@ -423,11 +426,11 @@ function VisitPanel({ project }) {
         : (
           <>
             <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
-              {['client', 'skip'].map(lv => {
-                const n = visits.filter(v => v.level === lv).length, on = openLevel === lv;
+              {['likely', 'unknown', 'skip'].map(lv => {
+                const n = visits.filter(v => v.level === lv).length, on = shownLevel === lv;
                 return (
                   <button key={lv} disabled={!n} aria-expanded={on} onClick={() => setOpenLevel(on ? null : lv)}
-                    title={lv === 'client' ? '우리 쪽·크롤러·열람 전을 뺀 방문 — 눌러서 보기' : '우리 쪽(생성 자동화가 돈 곳)·크롤러·지원 전·지원서 열람 전 방문 — 눌러서 보기'}
+                    title={VISIT_LEVEL[lv].tip}
                     style={{ display:'inline-flex', alignItems:'center', gap:5, padding:'0.25rem 0.6rem', borderRadius:6, fontSize:'0.8rem',
                       border:`1px solid ${on ? VISIT_LEVEL[lv].color : 'var(--border)'}`, background: on ? 'var(--surface)' : 'transparent',
                       color: n ? VISIT_LEVEL[lv].color : 'var(--text2)', fontWeight:600, cursor: n ? 'pointer' : 'default', opacity: n ? 1 : 0.5 }}>
@@ -436,17 +439,17 @@ function VisitPanel({ project }) {
                 );
               })}
             </div>
-            {openLevel && visits.filter(v => v.level === openLevel).map(v => (
+            {shownLevel && visits.filter(v => v.level === shownLevel).map(v => (
               <div key={v.id} style={{ display:'flex', alignItems:'center', flexWrap:'wrap', columnGap:8, rowGap:2, padding:'3px 0', borderTop:'1px solid var(--border)', marginTop:4 }}>
                 <span style={{ fontFamily:'monospace', color:'var(--text2)', whiteSpace:'nowrap' }}>{fmtWhen(v.start)}</span>
                 <span style={{ whiteSpace:'nowrap' }}>{[...v.portfolios].sort().map(n => `P${n}`).join('·')}</span>
                 <span style={{ color:'var(--text2)', whiteSpace:'nowrap' }}>{fmtDwell(v.dwell)} · 조작 {v.ix} · 스크롤 {v.scroll}%</span>
-                {v.reasons.length > 0 && <span style={{ color: v.level === 'client' ? 'var(--green)' : 'var(--text2)', whiteSpace:'nowrap' }}>{v.reasons.join(' · ')}</span>}
+                {v.reasons.length > 0 && <span style={{ color: VISIT_LEVEL[v.level].color, whiteSpace:'nowrap' }}>{v.reasons.join(' · ')}</span>}
                 <span style={{ marginLeft:'auto', color:'var(--text2)', whiteSpace:'nowrap' }}>{v.fromWishket ? '위시켓' : v.otherRef ? '기타' : '직접'}</span>
               </div>
             ))}
             <div style={{ marginTop:6, color:'var(--text2)', fontSize:'0.75rem' }}>
-              결과물 링크는 지원서 안에만 있어, 우리 쪽·크롤러·열람 전 방문을 빼면 발주처 쪽 방문으로 봅니다{excluded ? ` · 팀 네트워크·자동화·봇 ${excluded}건은 처음부터 뺌` : ''}
+              '발주처 유력'은 위시켓에서 들어와 지원서 열람 뒤에 실제로 본 방문입니다. 추정이며 본인 확인은 아닙니다{excluded ? ` · 팀 네트워크·자동화·봇 ${excluded}건은 처음부터 뺌` : ''}
             </div>
           </>
         )}
@@ -1113,7 +1116,7 @@ function StatCard({ title, value, sub, color, delay }) {
 // 정의 (지원 건 하나를 지원월 코호트에 넣고, 같은 공고 제목의 이후 이벤트를 잇는다 — 'apply' 알림엔 공고 id 가 없다):
 //   열람 = 지원 후 7일 안 · 미팅 = 30일 안(미팅 제안/일정 안내) · 계약 = 60일 안 체결
 //   기간이 아직 다 지나지 않은 지원이 20% 넘게 섞인 칸은 회색 + '반영 N%' — 덜 익은 코호트가 하락처럼 보이는 착시 방지.
-//   데모 방문 = 지원 후 30일 안에 그 공고 데모(결과물)에 발주처 방문(visitSessions — 우리 쪽·크롤러·열람 전 제외)이 있었나 — 방문 수집이 10/21 부터라 그 이후 지원만.
+//   데모 방문 = 지원 후 30일 안에 그 공고 데모(결과물)에 외부 방문(visitSessions 의 유력 + 미확인 — 우리 쪽·크롤러·열람 전 제외)이 있었나 — 방문 수집이 10/21 부터라 그 이후 지원만.
 // 표본이 작다(월 40~80 지원, 계약 0~4) — 월별 계약률은 흔들림이 크니 90일 비교와 건수를 함께 볼 것.
 const FUNNEL_H = { view: 7, meeting: 30, contract: 60, high: 30 };   // 일
 const FUNNEL_MATURE = 0.8;
@@ -1147,7 +1150,7 @@ function buildFunnelCohorts(rawEvents, projects, visitCtx) {
   const highAt = (slug) => {
     if (!highCache.has(slug)) {
       const rows = visitCtx.visitsBySlug?.[slug], p = projBySlug.get(slug);
-      const hs = rows && p ? visitSessions(rows, p, visitCtx.views?.[slug], visitCtx.cross).filter(v => v.level === 'client') : [];
+      const hs = rows && p ? visitSessions(rows, p, visitCtx.views?.[slug], visitCtx.cross).filter(v => v.level !== 'skip') : [];
       highCache.set(slug, hs.map(v => Date.parse(v.start)));
     }
     return highCache.get(slug);
@@ -1321,7 +1324,7 @@ function FunnelAnalysis({ data }) {
             같은 공고 제목으로 지원 이후 이벤트를 잇습니다. 회색 칸은 기간이 아직 다 지나지 않은 달의 현재까지 값입니다. '반영'은 과거 지원 기준으로 지금쯤 결과의 몇 %가 들어왔어야 하는지 — 낮을수록 앞으로 더 오를 수 있으니 다 지난 달과 바로 비교하지 마세요.
             '열람'은 위시켓 첫 열람 알림 기준입니다 — 다시 열어 본 것은 알림이 없어 셀 수 없고, 7일 안에 전체 열람의 약 95%가 들어옵니다.
             알림이 오지 않는 열람도 있어(미팅까지 갔는데 열람 알림이 없는 건 존재) 실제보다 약간 낮게 나옵니다.
-            '데모 방문'은 지원 후 30일 안에 그 공고 데모에 발주처 방문(우리 쪽·크롤러·열람 전을 뺀 방문)이 있었던 비율로, 방문 수집이 시작된 10/21 이후 지원만 셉니다. 월 지원 수십 건·계약 몇 건 규모라 월별 계약률은 흔들림이 큽니다 — 90일 비교와 건수를 함께 보세요.
+            '데모 방문'은 지원 후 30일 안에 그 공고 데모에 외부 방문(우리 쪽·크롤러·열람 전을 뺀 방문 — '발주처 유력'과 '미확인' 모두)이 있었던 비율로, 방문 수집이 시작된 10/21 이후 지원만 셉니다. 월 지원 수십 건·계약 몇 건 규모라 월별 계약률은 흔들림이 큽니다 — 90일 비교와 건수를 함께 보세요.
           </div>
         </>
       )}
@@ -4807,7 +4810,7 @@ function App({ session }) {
   // 결과물 방문 요약 + 지원서 열람 — 테이블이 아직 없거나 실패해도 조용히 빈 값 (보조 정보라 토스트 없음)
   const [visitData, setVisitData] = useState({ summary: {}, views: {}, visitsBySlug: {}, cross: {} });
   const loadVisits = useCallback(async () => {
-    // 외부 방문 원본(목록 배지의 발주처 방문 판정 + 교차 방문 맵용) — 세션 판정에 필요한 열만, 최근 순 상한
+    // 외부 방문 원본(목록 배지의 방문 판정 + 교차 방문 맵용) — 세션 판정에 필요한 열만, 최근 순 상한
     const [s, v, x, a] = await Promise.all([
       supabase.from(VISIT_SUMMARY_VIEW).select('*'),
       supabase.from(PROPOSAL_VIEWS_TABLE).select('slug,viewed_on,viewed_at,checked_at'),
