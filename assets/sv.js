@@ -19,7 +19,15 @@
     };
 
     // 팀 브라우저 표식: 대시보드 로그인 시 같은 출처(firstpip.github.io)에 심어진다. ?internal=1 로도 켤 수 있다.
-    if (/[?&]internal=1\b/.test(location.search)) store(localStorage, 'fp_internal', '1');
+    //   워크룸의 결과물 링크가 누를 때 붙여 연다(dashboard/src/demolink.mjs). 심은 뒤 주소에서 지운다 — 주소창을 복사해 발주처에 보내면 발주처가 팀으로 빠진다.
+    var query = location.search;
+    if (/[?&]internal=1(&|$)/.test(query)) {
+      store(localStorage, 'fp_internal', '1');
+      try {
+        var rest = query.slice(1).split('&').filter(function (s) { return s !== 'internal=1'; }).join('&');
+        history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+      } catch (e) { /* 주소 정리 실패는 무시 */ }
+    }
     var internal = store(localStorage, 'fp_internal') === '1';
 
     var sid = store(sessionStorage, 'sv_sid');
@@ -38,7 +46,7 @@
     var tz = '';
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
     send({
-      t: 'start', sid: sid, ref: document.referrer || '', q: location.search || '',
+      t: 'start', sid: sid, ref: document.referrer || '', q: query || '',
       vp: innerWidth + 'x' + innerHeight, lang: navigator.language || '', tz: tz,
       wd: navigator.webdriver === true, internal: internal
     });

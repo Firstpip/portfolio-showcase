@@ -6,6 +6,7 @@ import { installKeyboardFit } from './keyboard.mjs';
 import { freeMaintInfo, freeMaintDefault, freeMaintInitialChoice, freeMaintUntilToStore, addFreeDays, parseFreeDays, FREE_MAINT_PRESETS, FREE_MAINT_SMALL_LIMIT, FREE_MAINT_MAX_DAYS } from './maintenance.mjs';
 import { kstParts, kstToIso, kstDateStr, kstStartOfDay, isYmd, addDaysYmd, daysBetweenYmd, daysBetweenKst, scheduleFrom } from './dates.mjs';
 import { visitSessions, buildCross } from './visits.mjs';
+import { markTeamOpen } from './demolink.mjs';
 import { formatMeetingAt, sameInstant, latestMeetingMemo, meetingTypeLabel, planMeetingSave, planMeetingDelete, meetingIsOut } from './meeting.mjs';
 import { planMeetingLoc, applyMeetingLoc, teamAt, officeOfPlace, changeText, fmtDay, OFFICE_LABEL } from './meetloc.mjs';
 import { PAID_TERM_PRESETS, PAID_MAX_MONTHS, paidUntil, parsePaidMonths, feeLabel, feeOther, termLabel, suggestedAnnual, paidMaintInfo, paidBadge, defaultPaidStart, planPaidMaint, renewalDraft } from './paidmaint.mjs';
@@ -3337,7 +3338,7 @@ function StatusModal({ project, onClose, onSave, onFieldSave, onAppendHistory, m
           {((project.portfolio_links||[]).length > 0) && (
             <div style={{ display:'flex', gap:4, marginBottom:'0.75rem', flexWrap:'wrap' }}>
               {(project.portfolio_links||[]).map((link, i) => (
-                <a key={`cl-${i}`} href={safeHttpUrl(link.url) || undefined} title={safeHttpUrl(link.url) ? undefined : "잘못된 주소 형식 — 링크로 열 수 없습니다"} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+                <a key={`cl-${i}`} href={safeHttpUrl(link.url) || undefined} title={safeHttpUrl(link.url) ? undefined : "잘못된 주소 형식 — 링크로 열 수 없습니다"} target="_blank" rel="noopener noreferrer" onClick={e => { e.stopPropagation(); markTeamOpen(e); }} onAuxClick={markTeamOpen}
                   title={link.url}
                   style={{ flex:1, padding:'0.3rem', borderRadius:6, fontSize:'0.8rem', fontWeight:500, background:'var(--surface2)', color:'var(--accent2)', textDecoration:'none', textAlign:'center', border:'1px solid var(--border)', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}
                 >{link.label}</a>
@@ -3545,7 +3546,7 @@ function StatusModal({ project, onClose, onSave, onFieldSave, onAppendHistory, m
                             </>
                           ) : (
                             <>
-                              <a href={safeHttpUrl(link.url) || undefined} title={safeHttpUrl(link.url) ? undefined : "잘못된 주소 형식 — 링크로 열 수 없습니다"} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+                              <a href={safeHttpUrl(link.url) || undefined} title={safeHttpUrl(link.url) ? undefined : "잘못된 주소 형식 — 링크로 열 수 없습니다"} target="_blank" rel="noopener noreferrer" onClick={e => { e.stopPropagation(); markTeamOpen(e); }} onAuxClick={markTeamOpen}
                                 style={{ flex:1, minWidth:0, textDecoration:'none', color:'var(--accent2)', fontSize:'0.8rem', fontWeight:500, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}
                                 title={link.url}
                               >{link.label || link.url}</a>
@@ -4825,7 +4826,7 @@ function App({ session }) {
     setVisitData({ summary, views, visitsBySlug, cross: buildCross(ext, a.error ? [] : a.data || []) });
   }, []);
   // 팀 브라우저 표식 — 같은 출처(firstpip.github.io)의 쇼케이스 페이지(assets/sv.js)가 읽어 내부 방문으로 분류한다
-  //   새 주소(workroom.firstpip.co.kr)에서는 출처가 달라 효과가 없다 — 옛 주소의 마지막 정리(src/move.mjs)와 팀 IP 등록이 대신한다
+  //   새 주소(workroom.firstpip.co.kr)에서는 출처가 달라 효과가 없다 — 결과물 링크를 누를 때 심고(src/demolink.mjs) 팀 IP 등록이 보탠다
   useEffect(() => { try { localStorage.setItem('fp_internal', '1'); } catch {} }, []);
   // 팀 네트워크 등록 — 지금 공인 IP 를 team_networks 에 등록/갱신 → 같은 와이파이의 모든 기기·브라우저가 팀 방문으로 빠진다.
   //   브라우저 표식은 브라우저마다·시크릿 창·Safari 정리로 새기 쉬워 IP 단위로 보강 (2026-10-22). 실패는 무시.

@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
+import { internalReason, isBot, retroSince } from "./classify.ts";
 
 // 쇼케이스 방문 수신 — assets/sv.js 가 sendBeacon(text/plain)으로 보낸다.
 //   start: 페이지 로드 1회 → 행 생성
@@ -10,7 +11,6 @@ import { createClient } from "@supabase/supabase-js";
 const ALLOWED_ORIGINS = new Set(["https://firstpip.github.io", "https://workroom.firstpip.co.kr"]);   // 워크룸 새 주소(2026-11-06) — 팀 IP 등록 호출
 const SLUG_RE = /^\d{6}_[a-z0-9][a-z0-9_-]{1,100}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|kakaotalk-scrap|yeti|daum|bingpreview|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|axios|go-http/i;
 const MAX_STARTS_PER_HOUR = 120;   // IP 해시당 — 정상 열람은 많아야 수십 건
 const END_WINDOW_MS = 12 * 3600_000; // 오래된 방문 id 로 값을 덮어쓰는 것 방지
 const TEAM_ACTIVE_MS = 30 * 86400_000; // 팀 네트워크 활성 기간 (pinned 는 무기한)
@@ -82,8 +82,10 @@ async function registerTeam(req: Request, b: Record<string, unknown>) {
     } catch { /* 통신사 없이 등록 */ }
   }
   await sb.from("team_networks").upsert(row, { onConflict: "ip_hash" });
-  // 등록 전에 들어온 같은 네트워크의 방문도 팀으로 소급
-  await sb.from("showcase_visits").update({ is_internal: true }).eq("ip_hash", hash).eq("is_internal", false);
+  // 등록 직전에 들어온 같은 네트워크의 방문도 팀으로 소급 — 2시간까지만 (이유는 classify.ts RETRO_MS)
+  const { error: retroErr } = await sb.from("showcase_visits").update({ is_internal: true, internal_reason: "network_retro" })
+    .eq("ip_hash", hash).eq("is_internal", false).gte("created_at", retroSince(Date.now()));
+  if (retroErr) console.error("showcase-view retro", retroErr.message);
 }
 
 Deno.serve(async (req) => {
@@ -121,7 +123,8 @@ Deno.serve(async (req) => {
       const ua = clip(req.headers.get("user-agent"), 400);
       let ref: string | null = null;
       try { ref = b.ref ? new URL(String(b.ref)).origin : null; } catch { /* 잘못된 referrer 는 버림 */ }
-      await sb.from("showcase_visits").upsert({
+      const reason = internalReason(b.internal === true, !!hash && await isTeamNetwork(hash));
+      const { error } = await sb.from("showcase_visits").upsert({
         id, slug, portfolio,
         session_id: clip(b.sid, 64) || id,
         referrer_origin: ref,
@@ -131,10 +134,12 @@ Deno.serve(async (req) => {
         viewport: clip(b.vp, 20),
         lang: clip(b.lang, 20),
         tz: clip(b.tz, 60),
-        is_bot: !ua || BOT_RE.test(ua),
+        is_bot: isBot(ua),
         is_automation: b.wd === true,
-        is_internal: b.internal === true || (!!hash && await isTeamNetwork(hash)),
+        is_internal: reason !== null,
+        internal_reason: reason,
       }, { onConflict: "id", ignoreDuplicates: true });
+      if (error) console.error("showcase-view start", error.message);
     } else if (b.t === "end") {
       const { data: row } = await sb.from("showcase_visits")
         .select("dwell_ms,max_scroll_pct,interactions,created_at")
