@@ -520,23 +520,49 @@ Deno.test("유지보수 만료일: 알림 서버 계산 = 워크룸 화면 계�
   ];
   for (const p of cases) eq(freeUntil(p), freeMaintInfo(p, pbn(p.budget), "2026-11-24").until || null, JSON.stringify(p));
 });
-Deno.test("유지보수 만료 알림: PM 에게 2주 전부터 만료일까지 한 번, 09:00 이후·밤 제외, PM 없으면 전원", () => {
+Deno.test("유지보수 만료 알림: PM 에게만 2주 전·만료 전날, 쉬는 날이면 직전 근무일 09:00", () => {
   const s = base(); s.events = []; s.wishket = [];
-  const free = { slug: "f1", title: "흡연부스 앱", current_status: "maintenance_free", assigned_manager: M2, budget: "450만원", deadline: "2026-09-08", history: [{ status: "won", date: "2026-10-20" }] };   // 90일 → 12/7
+  const free = { slug: "f1", title: "흡연부스 앱", current_status: "maintenance_free", assigned_manager: M2, budget: "450만원", deadline: "2026-09-08", history: [{ status: "won", date: "2026-10-20" }] };   // 90일 → 12/7(월)
   const paid = { slug: "p1", title: "ESG 진단", current_status: "maintenance_paid", assigned_manager: M3, paid_maint_start: "2025-12-08", paid_maint_until: "2026-12-07", paid_maint_fee: 30, paid_maint_fee_unit: "month" };
   s.maint = [free, paid];
   const run = (d: string, t: string) => planNotifications(s, at(d, t)).notes.filter((n) => n.key.startsWith("mx:"));
+  // 5분마다 도는 것처럼 하루 한 번씩 훑어, 키마다 처음 나가는 날
+  const sends = (from: string, to: string) => { const seen = new Set<string>(), out: string[] = [];
+    for (let k = from; k <= to; k = new Date(Date.parse(k) + 864e5).toISOString().slice(0, 10)) for (const n of run(k, "09:00")) if (!seen.has(n.key)) { seen.add(n.key); out.push(`${k} ${n.title.split(" ").slice(-1)[0] === "만료" ? "오늘 만료" : n.title.split(" ").slice(-1)[0]}`); }
+    return out; };
   eq(run("2026-11-22", "10:00").length, 0, "15일 전은 아직");
   const r = run("2026-11-23", "10:00");
   eq(r.map((n) => `${n.member}|${n.title}`).sort(), ["m2|🛠️ 흡연부스 앱 무상 유지보수 D-14", "m3|🛠️ ESG 진단 유상 유지보수 계약 D-14"], "2주 전 PM 에게");
   eq(r.find((n) => n.member === M3)!.body, "12/7 (월) 만료 · 계약 2025-12-08 ~ 2026-12-07 · 월 30만원 · 갱신 여부를 확인하세요", "유상 본문");
   eq(r.find((n) => n.member === M2)!.key, "mx:f1:free:2026-12-07:m2", "키에 만료일");
-  eq(run("2026-11-23", "08:30").length, 0, "09:00 전은 아직");
+  eq(run("2026-11-23", "08:59").length, 0, "09:00 전은 아직");
   eq(run("2026-11-23", "23:00").length, 0, "밤 제외");
-  eq(run("2026-12-07", "10:00").map((n) => n.title), ["🛠️ 흡연부스 앱 무상 유지보수 오늘 만료", "🛠️ ESG 진단 유상 유지보수 계약 오늘 만료"], "만료일까지 (보냈으면 키로 막힘)");
-  eq(run("2026-12-08", "10:00").length, 0, "지나면 없음");
-  s.maint = [{ ...paid, assigned_manager: null }];
-  eq(run("2026-11-23", "10:00").map((n) => n.member).sort(), [M1, M2, M3], "PM 없으면 전원");
+  eq(run("2026-12-04", "09:00").find((n) => n.member === M2)!.key, "mx:f1:free:2026-12-07:m2:last", "전날 알림은 다른 키");
+  s.maint = [free];
+  eq(sends("2026-11-10", "2026-12-20"), ["2026-11-23 D-14", "2026-12-04 D-3"], "전날(일요일) → 금요일, 만료일엔 없음");
+  const until = (d: string) => { s.maint = [{ ...free, free_maint_until: d }]; };
+  until("2026-12-10");
+  eq(sends("2026-11-10", "2026-12-20"), ["2026-11-26 D-14", "2026-12-09 D-1"], "평일이면 14일 전·전날");
+  until("2026-12-26");
+  eq(sends("2026-12-01", "2026-12-31"), ["2026-12-11 D-15", "2026-12-24 D-2"], "14일 전이 토요일 → 금요일, 전날이 공휴일(12/25) → 24일");
+  until("2026-12-10");
+  s.leaves = [{ id: "l1", member_id: M2, from_date: "2026-12-08", to_date: "2026-12-09", kind: "off" }];
+  eq(sends("2026-12-01", "2026-12-20").slice(-1), ["2026-12-07 D-3"], "PM 휴가 → 직전 근무일");
+  s.leaves[0].kind = "am";
+  eq(sends("2026-12-01", "2026-12-20").slice(-1), ["2026-12-09 D-1"], "반차는 근무일");
+  s.leaves = [{ id: "l1", member_id: M1, from_date: "2026-12-08", to_date: "2026-12-09", kind: "off" }];
+  eq(sends("2026-12-01", "2026-12-20").slice(-1), ["2026-12-09 D-1"], "다른 사람 휴가는 상관없음");
+  s.leaves = [];
+  eq(sends("2026-12-10", "2026-12-20"), ["2026-12-10 오늘 만료"], "전날을 놓쳤으면 만료일(근무일)에라도");
+  s.leaves = [{ id: "l1", member_id: M2, from_date: "2026-12-09", to_date: "2026-12-11", kind: "sick" }];
+  eq(sends("2026-12-09", "2026-12-20"), ["2026-12-09 D-1"], "당일 아침 잡힌 휴가로 근무일이 안 남으면 그날");
+  s.leaves = [];
+  s.maint = [{ ...free, assigned_manager: null }];
+  eq(run("2026-11-23", "10:00").length, 0, "PM 없으면 안 보냄");
+  s.maint = [free]; const all = s.subs;
+  s.subs = all.filter((x) => x.member_id !== M2);
+  eq(run("2026-11-23", "10:00").length, 0, "PM 기기가 없으면 아무에게도 안 보냄");
+  s.subs = all;
   s.maint = [{ ...free, current_status: "delivered" }];
   eq(run("2026-11-23", "10:00").length, 0, "유지보수 상태가 아니면 없음");
 });

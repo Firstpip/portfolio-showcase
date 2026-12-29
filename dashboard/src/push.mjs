@@ -99,7 +99,7 @@ export function createPush({ sb, me, toast, run, db, openSheet, byId, whenText }
         // morning_brief 컬럼 = '다음 근무일 안내' 켜기/끄기 (이름은 첫 설계 때 것)
         body = stat('var(--green)', '이 기기에서 알림을 받고 있어요') + `
           <div class="fld"><label class="ck"><input type="checkbox" id="p-brief" ${pushRow.morning_brief?'checked':''}>저녁 6시 다음 근무일 안내 <small style="color:var(--text2)">· 근무일마다 내가 갈 곳·내 일정·팀원 모두의 근무지 (안내 뒤 바뀌면 변경 알림)</small></label></div>
-          <div class="fld"><label class="ck"><input type="checkbox" id="p-change" ${pushRow.change_alerts?'checked':''}>근무지·휴가·내 일정 변경 알림 <small style="color:var(--text2)">· 다음 근무일까지의 팀·팀원 근무지와 휴가, 남이 바꾼 내 근무지·휴가·일정 · 밤 10시~아침 7시 30분 변경은 아침에</small></label></div>
+          <div class="fld"><label class="ck"><input type="checkbox" id="p-change" ${pushRow.change_alerts?'checked':''}>근무지·휴가·내 일정 변경, 유지보수 만료 알림 <small style="color:var(--text2)">· 다음 근무일까지의 팀·팀원 근무지와 휴가, 남이 바꾼 내 근무지·휴가·일정 · 내가 PM인 프로젝트의 유지보수 만료(2주 전·전날, 쉬는 날이면 직전 근무일) · 밤 10시~아침 7시 30분 변경은 아침에</small></label></div>
           <div class="fld"><label class="ck"><input type="checkbox" id="p-notes" ${pushRow.notes_alerts!==false?'checked':''}>포스트잇 알림 <small style="color:var(--text2)">· 내 포스트잇에 남이 댓글을 달거나 완료·삭제했을 때, 나를 @언급했을 때 (모아 보기로 완료된 것은 끝난 뒤 한 번에) · 밤에는 아침에</small></label></div>
           <div class="hint">${pushRow.last_sent_at ? `이 기기가 마지막으로 받은 알림: <b>${esc(whenText(pushRow.last_sent_at))}</b> · ` : '이 기기는 아직 받은 알림이 없어요 · '}다음 근무일 안내는 근무일 저녁 6시에 옵니다. 안 오면 '테스트 알림'으로 확인하세요.</div>
           <div class="hint">설정은 기기마다 따로입니다. 다른 기기에서도 받으려면 그 기기에서 켜 주세요.</div>

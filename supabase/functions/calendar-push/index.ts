@@ -14,7 +14,7 @@ import { buildNoteAlerts, noteAlertItems, NOTES_LOOKBACK_MS } from "./notes.ts";
 const ALLOWED_ORIGINS = new Set(["https://firstpip.github.io", "https://workroom.firstpip.co.kr", "http://127.0.0.1:8765", "http://localhost:8765"]);
 // 위시켓 프로젝트는 대면 미팅 외근(근무지) 변화를 알리려고 함께 읽는다 (2026-11-03)
 const CAL_TABLES = ["team_work_routines", "team_work_overrides", "member_work_overrides", "team_leaves", "calendar_events", "wishket_projects"];
-const SENT_KEEP_DAYS = 14;
+const SENT_KEEP_DAYS = 30;   // 가장 긴 알림 기간(유지보수 만료 14일)보다 넉넉히 — 같으면 기록이 먼저 지워져 다시 나간다
 // 실행 잠금: 한 번에 하나만, 그리고 3분 안에 다시 돌지 않는다 (2026-11-05).
 //   함수는 공개 anon 키로 부를 수 있어서, 연달아 부르면 재시도 6회가 몇 초 만에 소진되고 겹친 실행이 재시도 대기열을 서로 덮어썼다.
 //   cron 은 5분 간격이라 영향 없음. 잠금은 풀지 않고 만료로 끝낸다(= 최소 간격). 실행이 죽어도 3분 뒤 자동으로 풀린다.

@@ -221,8 +221,9 @@ export function planNotifications(s: Snapshot, now: number): { notes: Note[]; cu
   //   문구: 제목 = 누가/무엇이 어떻게, 본문 = 언제 · 바뀐 내용 · 이유 · 바꾼 사람(당사자와 다를 때). 제목을 본문에서 반복하지 않는다.
   let cursor: number | null = null;
   if (quiet) return { notes, cursor };
-  // 유지보수 만료 2주 전 알림 (2026-11-24 사용자 결정) — 개발을 맡았던 PM 에게, 09:00 이후 첫 실행. 키(만료일 포함)로 한 번만 나간다
-  if (nowMin >= MAINT_NOTICE_FROM) for (const m of maintNotes(s.maint || [], s.members.map((x) => x.id), today, fmtD)) {
+  // 유지보수 만료 알림 (2026-11-24 · 12-27 사용자 결정) — 개발을 맡았던 PM 에게만, 2주 전·만료 전날(쉬는 날이면 직전 근무일) 09:00 이후 첫 실행
+  const dayOff = (pid: string, k: string) => { const lv = leaveOf(pid, k); return isOff(k) || (!!lv && !HALF[lv.kind]); };
+  if (nowMin >= MAINT_NOTICE_FROM) for (const m of maintNotes(s.maint || [], s.members.map((x) => x.id), dayOff, today, fmtD)) {
     if (!subsOf(m.member).some((x) => x.change_alerts)) continue;
     notes.push({ key: m.key, member: m.member, kind: "change", title: m.title, body: m.body, url: m.url, tag: m.tag, ttl: 86400 * 3, urgency: "normal" });
   }
