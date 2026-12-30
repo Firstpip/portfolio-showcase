@@ -12,6 +12,8 @@
 DO $$
 DECLARE n int; total int := 0;
 BEGIN
+  -- 빈 DB(레포·운영 비교용 섀도 DB, 로컬)에는 고칠 운영 데이터가 없다 — 건너뛴다. 운영에는 이미 적용됐고 다시 실행되지 않는다.
+  IF NOT EXISTS (SELECT 1 FROM public.wishket_projects) THEN RETURN; END IF;
   UPDATE public.wishket_projects SET budget = '4,000만원'
    WHERE slug = '261125_tcg-card-marketplace' AND budget = '3,200만원';
   GET DIAGNOSTICS n = ROW_COUNT; total := total + n;

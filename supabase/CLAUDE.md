@@ -5,6 +5,9 @@
 - 기준선: `migrations/20261105130000_baseline.sql` = 2026-11-05 운영 스키마 전체(+pg_cron 작업·공휴일). 이전 파일은 `migrations_archive/`(다시 적용 안 함).
 - 레포와 운영이 같은지 확인: `supabase db diff --linked --schema public` → "No schema changes found" 여야 한다(Docker 필요, 운영은 읽기만).
   새 마이그레이션을 만들기 전·적용 후에 돌린다.
+- 운영 데이터를 고치는 마이그레이션(행 수를 확인하고 아니면 `RAISE EXCEPTION` 하는 DO 블록)은 첫 줄에서 빈 DB 를 건너뛴다: `IF NOT EXISTS (SELECT 1 FROM public.<표>) THEN RETURN; END IF;`
+  (2026-12-30: 이게 없어 섀도 DB 재실행이 멈췄고, 한 달간 `db diff` 가 돌지 않았다.)
+- 새 테이블은 기본 권한으로 anon·authenticated 가 전부 받는다. 같은 마이그레이션에서 `REVOKE ALL … FROM anon` 후 필요한 것만 `GRANT`(team_notes 참고).
 - 함수를 만들면 같은 마이그레이션에서 `REVOKE EXECUTE ON FUNCTION … FROM PUBLIC, anon;` 후 필요한 역할에만 `GRANT`.
   Postgres 는 새 함수에 PUBLIC 실행 권한을 주고, 이는 스키마 단위 기본 권한으로 막을 수 없다(전역 변경은 확장 함수까지 막아 쓰지 않음).
 - SECURITY DEFINER 함수는 `SET search_path = public, pg_temp` 를 붙인다.

@@ -4,6 +4,8 @@
 DO $$
 DECLARE n int;
 BEGIN
+  -- 빈 DB(레포·운영 비교용 섀도 DB, 로컬)에는 고칠 운영 데이터가 없다 — 건너뛴다. 운영에는 이미 적용됐고 다시 실행되지 않는다.
+  IF NOT EXISTS (SELECT 1 FROM public.member_work_overrides) THEN RETURN; END IF;
   DELETE FROM public.member_work_overrides
    WHERE id IN ('b0afff02-a29b-4e56-ac41-807dea402041','6bb0c4d1-af69-4cdd-8e73-1958c0d971f9','5c00cde0-ef05-428a-a868-1725d30db3ea')
      AND work_date = '2026-11-30' AND loc = 'other' AND branch = '마포구 양화로 10길 37, 에스엘알빌딩';
